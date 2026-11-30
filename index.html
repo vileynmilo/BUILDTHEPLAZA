@@ -1,0 +1,2178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Swipe through fragments of Le Fresnoy and build a pavilion on the plaza.">
+<style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
+<script src="config.js"></script>
+<script src="gallery.js"></script>
+<title>Build the Plaza</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one-screen app. Swipe = header, card stack (max 460px), action buttons. Result and gallery are full-bleed layers with a floating sheet. */
+:root{
+  --bg:#eceeec; --surface:#f9faf8; --canvas:#e4e8e6; --ink:#1b2026; --muted:#5c6570; --line:#cfd5d3;
+  --yes:#2457d6; --no:#c8432f; --super:#c98f0c; --super-soft:#f6e7bf; --mark:#e0457b;
+  --display:"Archivo",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --shadow:0 18px 40px -18px rgba(20,30,40,.35);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121518; --surface:#1b1f23; --canvas:#23292e; --ink:#e7ebe9; --muted:#97a1aa; --line:#2d343a;
+  --yes:#6b92ff; --no:#ec6a55; --super:#eab43c; --super-soft:#3a3016; --mark:#ff6f9f; --shadow:0 18px 40px -18px rgba(0,0,0,.7); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121518; --surface:#1b1f23; --canvas:#23292e; --ink:#e7ebe9; --muted:#97a1aa; --line:#2d343a;
+  --yes:#6b92ff; --no:#ec6a55; --super:#eab43c; --super-soft:#3a3016; --mark:#ff6f9f; --shadow:0 18px 40px -18px rgba(0,0,0,.7); color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--display);font-size:15px;overflow:hidden;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--yes);outline-offset:3px}
+.app{box-sizing:border-box;height:100%;display:flex;flex-direction:column;max-width:460px;margin:0 auto;padding-block:12px 14px;gap:10px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;flex-direction:column;line-height:1.05}
+.brand b{font-weight:800;font-stretch:78%;font-size:22px;letter-spacing:-.01em;text-transform:uppercase}
+.brand span{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.04em}
+.meta{display:flex;align-items:center;gap:12px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:500}
+.stars{display:flex;gap:3px}
+.stars i,.star{width:14px;height:14px;display:block;background:var(--super);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.stars i.used{background:var(--line)}
+.tray{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.tray .sl0{position:relative;aspect-ratio:1;border:1px dashed var(--line);border-radius:8px;background:transparent}
+.tray .sl1{position:relative;aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0;overflow:visible}
+.tray .sl1.sup{border:2px solid var(--super)}
+.tray .sl1 img{width:100%;height:100%;object-fit:contain;display:block;border-radius:7px}
+.tray .sl1 .st{position:absolute;left:-6px;bottom:-6px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:var(--surface);padding:0;display:grid;place-items:center;color:var(--line)}
+.tray .sl1 .st i{width:12px;height:12px;display:block;background:currentColor;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.tray .sl1 .st.on{color:var(--super);border-color:var(--super);background:var(--super-soft,var(--surface))}
+.tray .sl1 .st:not(.on){color:var(--muted)}
+.tray.nudge .sl1 .st{animation:nudge .5s ease 3}
+@keyframes nudge{50%{transform:scale(1.45);color:var(--super);border-color:var(--super)}}
+.tray .sl1 .x{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:12px;line-height:18px;padding:0;display:grid;place-items:center}
+.progress{height:3px;background:var(--line);border-radius:2px;overflow:hidden}
+.progress div{height:100%;width:0;background:var(--ink);transition:width .3s}
+.stack{position:relative;flex:1;min-height:0}
+.card{position:absolute;inset:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;overflow:hidden;user-select:none;-webkit-user-select:none;
+  transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .32s}
+.card.dragging{transition:none}
+.viz{position:relative;flex:1;min-height:0;touch-action:none}
+.viz img,.viz canvas{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:contain;display:block}
+.viz-hint{position:absolute;right:10px;top:9px;font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--muted);pointer-events:none}
+.cube-tag{position:absolute;left:12px;top:9px;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;pointer-events:none}
+.stamp{position:absolute;top:30px;padding:4px 12px;border:3px solid;border-radius:8px;font-weight:800;font-stretch:80%;font-size:28px;letter-spacing:.04em;opacity:0;transform:rotate(-12deg);pointer-events:none;background:var(--surface)}
+.stamp.yes{left:18px;color:var(--yes)} .stamp.no{right:18px;color:var(--no);transform:rotate(12deg)}
+.stamp.super{left:50%;top:auto;bottom:18px;transform:translateX(-50%);color:var(--super)}
+.info{padding:12px 16px 14px;display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--line);touch-action:none;cursor:grab;position:relative}
+.info:active{cursor:grabbing}
+.grip{position:absolute;top:5px;left:50%;transform:translateX(-50%);width:36px;height:4px;border-radius:2px;background:var(--line)}
+.idrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.cid{font-family:var(--mono);font-size:19px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.lvl{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.fill{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;font-family:var(--mono);font-size:12px}
+.fill .bar{display:grid;grid-template-columns:repeat(25,1fr);gap:2px}
+.fill .bar i{height:8px;background:var(--line);border-radius:1px}
+.fill .bar i.on{background:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 8px 3px 6px;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
+.chip i{width:9px;height:9px;border-radius:2px;display:block}
+.desc{font-size:14px;line-height:1.42}
+.actions{display:flex;justify-content:center;align-items:center;gap:18px}
+.act{width:60px;height:60px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);display:grid;place-items:center;box-shadow:var(--shadow);transition:transform .15s}
+.act:active{transform:scale(.92)}
+.act svg{width:26px;height:26px}
+.act.no{color:var(--no)} .act.yes{color:var(--yes)}
+.act.super{width:48px;height:48px;color:var(--super)}
+.act[disabled]{opacity:.35;cursor:not-allowed}
+.small{border:0;background:none;font-family:var(--mono);font-size:12px;color:var(--muted);padding:6px 4px;text-decoration:underline;text-underline-offset:3px}
+.small[disabled]{opacity:.35;text-decoration:none}
+.foot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.foot #bUndo{justify-self:start}.foot #count{justify-self:center}.foot .next{justify-self:end}
+.next{display:inline-flex;align-items:center;gap:9px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:999px;padding:7px 12px 7px 16px;min-height:46px;box-shadow:var(--shadow);text-align:left;cursor:pointer;transition:transform .15s,opacity .2s}
+.next .nx-l{display:flex;flex-direction:column;line-height:1.1}
+.next .nx-k{font:500 10px/1.2 var(--mono);white-space:nowrap;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+.next .nx-t{font-weight:700;font-size:15px;white-space:nowrap}
+.next .nx-a{width:28px;height:28px;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center;font-size:16px;font-weight:700;transition:transform .2s}
+.next:hover .nx-a{transform:translateX(3px)}
+.next:active{transform:scale(.97)}
+.next[disabled]{background:transparent;color:var(--muted);border:1.5px dashed var(--line);box-shadow:none;cursor:not-allowed}
+.next[disabled] .nx-a{background:var(--canvas);color:var(--muted)}
+.next.ready{animation:nxPulse 1.6s ease-in-out 4}
+@keyframes nxPulse{0%,100%{box-shadow:var(--shadow),0 0 0 0 color-mix(in srgb,var(--yes) 55%,transparent)}60%{box-shadow:var(--shadow),0 0 0 10px color-mix(in srgb,var(--yes) 0%,transparent)}}
+@media (prefers-reduced-motion: reduce){.next.ready{animation:none}}
+@media (max-width:400px){.next .nx-t{font-size:14px}.next{padding-left:12px;gap:7px}.foot #count{display:none}.foot{grid-template-columns:auto 1fr}}
+.toast{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.tpop{position:fixed;inset:0;z-index:65;background:color-mix(in srgb,var(--bg) 70%,transparent);display:flex;align-items:center;justify-content:center;padding:12px}
+@media (max-width:759px){.tpop{align-items:flex-end}}
+.tpop-in{width:min(540px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:14px;display:grid;grid-template-columns:84px 1fr;gap:10px 12px;align-items:center;margin-bottom:env(safe-area-inset-bottom,0px)}
+.tpv{grid-column:1/-1;position:relative;width:100%;aspect-ratio:1;max-height:min(62dvh,520px);border-radius:12px;border:1px solid var(--line);background:var(--canvas);overflow:hidden;touch-action:none;cursor:grab}
+.tpv:active{cursor:grabbing}
+.tpv canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.tpv .tpnav,.tpv .tpreset{position:absolute;z-index:2;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;display:grid;place-items:center;padding:0;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.tpv .tpnav{top:50%;width:38px;height:38px;margin-top:-19px;font-size:22px;line-height:1}
+.tpv .tpnav.prev{left:10px}.tpv .tpnav.next{right:10px}
+.tpv .tpreset{right:10px;bottom:10px;height:30px;padding:0 11px;font:500 11px var(--mono);letter-spacing:.03em}
+.tpv .viz-hint{top:auto;bottom:16px;right:auto;left:12px}
+.tpop-t .idrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tpop-t .lvl{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.tpop-t .chips{margin-top:3px}
+.tray .sl1 img{cursor:zoom-in}
+.tpop-t{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.35}
+.tpop-t b{font-family:var(--mono);font-weight:500;font-size:14px}
+.tpop-b{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.tpop-b .btn{flex:1;min-width:0;white-space:nowrap}
+.pad .t{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.padX{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:3px 9px;font-size:11.5px;font-family:var(--display);color:var(--ink);white-space:nowrap}
+.snote{position:fixed;inset:0;z-index:200;background:color-mix(in srgb,var(--bg) 55%,transparent);display:grid;place-items:center;padding:16px}
+.snote-in{max-width:360px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:20px 22px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.snote-in .star{width:26px;height:26px;display:block;background:var(--super);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.snote-in h3{margin:0;font-weight:800;font-stretch:80%;font-size:21px;text-transform:uppercase;letter-spacing:-.01em}
+.snote-in p{margin:0;font-size:14px;line-height:1.45;color:var(--muted)}
+/* intro */
+.intro{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;align-items:center;justify-content:center;overflow:auto;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.intro-in{max-width:460px;width:100%;margin:auto;display:flex;flex-direction:column;gap:16px;padding:8px 0}
+.intro .kick{display:inline-flex;align-items:center;gap:7px;font:600 11.5px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.intro .kick svg{width:14px;height:14px}
+.intro .lead{color:var(--ink);font-size:16.5px;line-height:1.5}
+.intro .lead em{font-style:italic;font-weight:600}
+.intro .muse{border-left:2px solid var(--line);padding:2px 0 2px 12px;font-size:14.5px;line-height:1.55}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:8px;counter-reset:st}
+.steps li{display:grid;grid-template-columns:30px 1fr;gap:3px 12px;padding:11px 14px 12px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);counter-increment:st}
+.steps li::before{content:counter(st);grid-row:1/span 2;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font:700 14px/1 var(--mono)}
+.steps h4{margin:0;font-size:14.5px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;font-stretch:85%;line-height:30px;display:flex;justify-content:space-between;gap:8px}
+.steps h4 small{font:500 11px/30px var(--mono);letter-spacing:.03em;text-transform:none;color:var(--muted)}
+.steps p{grid-column:2;font-size:14px;line-height:1.45;color:var(--muted)}
+.steps p b{color:var(--ink);font-weight:700}
+.steps .keys{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.steps .keys span{font:500 11.5px/1 var(--mono);border:1px solid var(--line);border-radius:999px;padding:5px 9px;background:var(--bg);color:var(--ink)}
+.intro-in>.row{position:sticky;bottom:calc(-1 * max(16px,env(safe-area-inset-bottom,0px)));z-index:2;background:linear-gradient(to bottom,color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 22px);padding:24px 0 max(14px,env(safe-area-inset-bottom,0px));margin-bottom:-8px}
+@media (min-width:900px) and (min-height:560px){
+  .intro-in{max-width:1000px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:56px;row-gap:16px;align-content:center;align-items:start}
+  .intro-in>*{grid-column:1}
+  .intro-in>.steps{grid-column:2;grid-row:1/span 7;align-self:center}
+  .intro-in>.row{position:static;background:none;padding:6px 0 0;margin:0}
+}
+.steps .keys .y{color:var(--yes)} .steps .keys .n{color:var(--no)} .steps .keys .s{color:var(--super)}
+.intro h1{margin:0;font-weight:800;font-stretch:75%;font-size:clamp(40px,12vw,58px);line-height:.92;text-transform:uppercase;letter-spacing:-.01em;text-wrap:balance}
+.intro p{margin:0;line-height:1.5;color:var(--muted)}
+.rules{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.rules li{display:grid;grid-template-columns:84px 1fr;gap:10px;align-items:baseline;font-size:14px}
+.rules b{font-family:var(--mono);font-weight:500;font-size:12px;letter-spacing:.04em}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.go{border:0;border-radius:999px;background:var(--ink);color:var(--bg);padding:13px 22px;font-weight:700;font-size:16px}
+.go[disabled]{opacity:.5;cursor:progress}
+.ghostbtn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:12px 18px;font-weight:600}
+.loadnote{font-family:var(--mono);font-size:12px;color:var(--muted)}
+/* layers */
+.layer{position:fixed;inset:0;z-index:20;background:var(--bg)}
+.stage{position:absolute;inset:0}
+.stage canvas{width:100%!important;height:100%!important;display:block}
+.sheet{position:absolute;left:max(12px,env(safe-area-inset-left,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));
+  width:min(440px,calc(100vw - 24px));max-height:calc(100% - 90px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
+.shHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.shMin{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--bg);font-size:18px;line-height:1;padding:0;display:grid;place-items:center}
+.sheet.min{width:auto;padding:8px 10px 8px 16px;gap:0}
+.sheet.min>:not(.shHead){display:none!important}
+.sheet.min h2{font-size:17px}
+.pick .eye{position:absolute;left:-5px;bottom:-5px;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);background:var(--surface);padding:0;display:grid;place-items:center;color:var(--ink)}
+.pick .eye svg{width:12px;height:12px}
+.pick.hid img{opacity:.3}
+.pick.hid .eye{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pad .row2{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.sheet h2{margin:0;font-weight:800;font-stretch:78%;font-size:24px;text-transform:uppercase;letter-spacing:-.01em}
+.sum{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.picks{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px}
+.pick{position:relative;flex:none}
+.pick img{width:50px;height:50px;border-radius:9px;background:var(--canvas);border:1px solid var(--line);display:block}
+.pick.sup img{border:2px solid var(--super);background:var(--super-soft)}
+.pick.sel img{outline:2px solid var(--mark);outline-offset:1px}
+.pick button.x{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;padding:0}
+.pick.add button{width:50px;height:50px;border-radius:9px;border:1.5px dashed var(--line);background:none;font-size:22px;color:var(--muted)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 13px;font-size:13px;font-weight:600}
+.btn.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.topbar{position:absolute;top:max(12px,env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;flex-wrap:wrap}
+.topbar>*{pointer-events:auto}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.tl{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.seg.ur button{padding:5px 9px;color:var(--ink);display:grid;place-items:center}
+.seg.ur button svg{width:18px;height:18px}
+.btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg.ur button[disabled]{opacity:.3;cursor:default}
+.legend{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-family:var(--mono);font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;display:block;border:1.5px solid var(--super);border-radius:2px}
+.legend i.m{border-color:var(--mark);background:color-mix(in srgb,var(--mark) 30%,transparent)}
+.legend i.g{border-color:var(--muted);opacity:.6}
+/* move pad */
+.pad{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:10px;display:flex;flex-direction:column;gap:8px;width:206px;box-sizing:border-box}
+.pad .t{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.pad .t b{color:var(--ink);font-weight:500}
+.pad .pd{font-size:12.5px;line-height:1.35;max-height:5.4em;overflow:auto}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.grid3 button,.tools button{height:36px;border:1px solid var(--line);background:var(--bg);border-radius:9px;font-size:16px}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.sl{display:grid;grid-template-columns:1fr auto;gap:2px 6px;font-size:12px;color:var(--muted)}
+.sl output{font-family:var(--mono);font-size:11.5px;color:var(--ink)}
+.sl input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--ink)}
+.mir{height:32px;border:1px solid var(--line);background:var(--bg);border-radius:9px;font-size:13px}
+.tools button{font-size:13px}
+@media (max-width:700px){
+  .legend{display:none}
+  .pad .note{display:none}
+  .pad .pd{max-height:4em}
+  .pad{left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));bottom:max(8px,env(safe-area-inset-bottom,0px));top:auto;width:auto;
+    display:grid;grid-template-columns:118px 1fr;gap:6px 12px;align-items:center;padding:10px 12px}
+  .pad .t,.pad .pd{grid-column:1/-1}
+  .pad .pd{max-height:2.8em;font-size:12px}
+  .pad .grid3{grid-column:1;grid-row:3/span 3;align-self:center}
+  .pad .grid3 button{height:34px}
+  .pad .sl{grid-column:2}
+  .pad .row2{grid-column:1/-1}
+  #result.hasSel .sheet{display:none}
+}
+@media (max-width:759px){
+  .tray .sl1 .x,.tray .sl1 .st{display:none}
+  .tray .sl1.sup{box-shadow:0 0 0 1px var(--super)}
+  .tray .sl1.sup::after{content:'';position:absolute;right:2px;bottom:2px;width:9px;height:9px;background:var(--super);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+}
+/* drawer & gallery */
+[hidden]{display:none!important}
+.drawer{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 70%,transparent);display:flex;align-items:flex-end;justify-content:center}
+.drawer-in{background:var(--surface);border:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:var(--shadow);width:min(720px,100vw);max-height:78vh;overflow:auto;padding:16px max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;display:flex;flex-direction:column;gap:12px}
+.drawer-in h3{margin:0;font-weight:800;font-stretch:80%;font-size:20px;text-transform:uppercase}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:8px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.tile img{width:100%;aspect-ratio:1;border-radius:8px;background:var(--canvas)}
+.tile .c{font-family:var(--mono);font-size:12px}
+.tile .d{font-size:12px;color:var(--muted);line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.gallery{overflow:auto}
+.gal-in{max-width:1080px;margin:0 auto;padding:max(18px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:22px;box-sizing:border-box}
+.gal-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.gal-head h1{margin:0;font-weight:800;font-stretch:75%;font-size:clamp(34px,8vw,52px);line-height:.95;text-transform:uppercase}
+.gal-head p{margin:6px 0 0;color:var(--muted);max-width:60ch;line-height:1.45}
+.sec h2{margin:0 0 10px;font-weight:800;font-stretch:80%;font-size:20px;text-transform:uppercase}
+.rank{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.top5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0 0 10px;padding:0;list-style:none}
+.tcard{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 24px -20px rgba(0,0,0,.5)}
+.tcard .tviz{position:relative;aspect-ratio:1;background:var(--canvas)}
+.tcard .tviz img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.tcard .rk{position:absolute;left:10px;top:9px;font:800 22px/1 var(--mono);letter-spacing:-.04em}
+.tcard .tc{position:absolute;right:9px;top:9px;background:var(--ink);color:var(--bg);border-radius:999px;padding:3px 9px;font:700 11.5px/1.3 var(--mono);text-align:right}
+.tcard .tc.s{top:34px;background:var(--super);color:#1b2026}
+.tcard .tinfo{padding:10px 12px 12px;display:flex;flex-direction:column;gap:7px;border-top:1px solid var(--line)}
+.tcard .cid{font-size:15px}
+.tcard .lvl{font-size:10.5px;white-space:normal}
+.tcard .fill .bar i{height:6px}
+.tcard .desc{font-size:12.5px;line-height:1.38;color:var(--muted)}
+.tcard .chips{gap:4px}.tcard .chip{font-size:10.5px;padding:2px 6px 2px 5px}
+.more{margin:2px 0 10px}
+/* plein-paneel in stappen */
+.ssec{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.slab{display:flex;align-items:center;gap:8px;font:700 11.5px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink);flex-wrap:wrap}
+.slab b{flex:none;display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:10.5px;letter-spacing:0}
+.slab span{font:400 12px/1.3 var(--display);letter-spacing:0;text-transform:none;color:var(--muted)}
+.arr{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.arr .icon{width:36px;height:36px;padding:0;display:grid;place-items:center;font-size:19px;line-height:1}
+.arrN{font:500 11.5px var(--mono);color:var(--muted);margin-left:4px;font-variant-numeric:tabular-nums}
+.ssec .save-row{display:flex;gap:8px;flex-wrap:wrap}
+.ssec .save-row input{flex:1 1 160px}
+.sfoot{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:12px;padding-top:2px}
+.picks{padding-top:6px!important}
+/* galerij */
+.secsub{font-size:13px;color:var(--muted)}
+.sechead h2 .star{color:var(--super)}
+.top5.sup .tcard{border-color:color-mix(in srgb,var(--super) 70%,var(--line))}
+.tcard .tc.s{top:9px}
+.rank .cnt.s{font-weight:700}
+.pavw .plike{position:absolute;top:9px;right:9px;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 10px 5px 8px;font:700 12.5px/1 var(--mono);box-shadow:0 2px 8px rgba(0,0,0,.14);cursor:pointer}
+.plike svg{width:15px;height:15px;flex:none}
+.plike.on{background:var(--mark);border-color:var(--mark);color:#fff}
+.pavw .prk{position:absolute;top:9px;left:9px;background:var(--ink);color:var(--bg);border-radius:999px;padding:4px 9px;font:700 11px/1.2 var(--mono);pointer-events:none}
+#vLike.on{background:var(--mark);border-color:var(--mark);color:#fff}
+.figbtn{height:38px;border-radius:999px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:6px;padding:0 13px 0 10px;font-weight:600;font-size:12.5px;color:var(--ink)}
+.figbtn svg{width:17px;height:17px}
+.figbtn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.figvar{align-items:center;box-shadow:var(--shadow);height:38px;box-sizing:border-box}
+.figvar button{padding:4px 10px;font-size:16px;line-height:1;color:var(--ink)}
+.figvar span{font:600 12px/1 var(--mono);min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+.figrow .figvar{box-shadow:none;height:32px;background:var(--bg)}
+.figrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.figrow .figbtn{height:32px;box-shadow:none;background:var(--bg)}
+.figrow .figbtn[aria-pressed="true"]{background:var(--ink)}
+.seg.sm button{padding:5px 10px;font-size:12px}
+@media (max-width:900px){.top5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:600px){.top5{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;margin:0 -16px 10px;padding:2px 16px 8px}.top5 .tcard{flex:0 0 72%;scroll-snap-align:start}}
+.rank li{display:grid;grid-template-columns:28px 56px 1fr auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.rank .n{font-family:var(--mono);font-size:13px;color:var(--muted);text-align:right}
+.rank img{width:56px;height:56px;border-radius:8px;background:var(--canvas)}
+.rank .txt{min-width:0}
+.rank .txt b{font-family:var(--mono);font-weight:500;font-size:13px}
+.rank .txt div{font-size:12.5px;color:var(--muted);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .cnt{font-family:var(--mono);font-size:12px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pavs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.pav{border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden;text-align:left;padding:0;display:flex;flex-direction:column}
+.pav img{width:100%;aspect-ratio:4/3;background:var(--canvas);display:block;object-fit:cover}
+.pav .m{padding:9px 12px 11px;display:flex;flex-direction:column;gap:3px}
+.pav .m b{font-weight:700;font-size:14px}
+.pav .m span{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.pavw{position:relative;display:flex}.pavw>.pav{flex:1;width:100%}
+.pavs.selmode .pav{cursor:pointer}
+.pav.picked{outline:3px solid var(--mark);outline-offset:2px}
+.pavw .chk{position:absolute;top:9px;right:9px;width:30px;height:30px;border-radius:50%;border:2px solid #fff;background:rgba(20,24,28,.35);display:grid;place-items:center;color:#fff;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.pavw .chk svg{width:16px;height:16px;opacity:0}
+.pavw .chk.on{background:var(--mark);border-color:#fff;color:#fff}.pavw .chk.on svg{opacity:1}
+.sechead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.sechead h2{margin:0!important}
+.ghostbtn.sm{padding:8px 14px;font-size:13px}.ghostbtn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.galbar{position:sticky;bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:10px 12px}
+.galbar #gbN{flex:1 1 150px;font-weight:600;font-size:14px}
+.pick .cnt{position:absolute;right:-6px;top:-6px;min-width:20px;height:18px;padding:0 5px;border-radius:999px;background:var(--ink);color:var(--bg);font:700 10.5px/18px var(--mono);text-align:center}
+.combo{font-size:12.5px;line-height:1.45;color:var(--muted);margin:2px 0 8px}.combo b{color:var(--ink);font-weight:600}
+.combo .pns{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+.combo .pn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;text-align:left}
+.combo .pn.on{background:var(--mark);border-color:var(--mark);color:#fff}
+.combo .pn i{font-style:normal;font-weight:500;opacity:.75}
+.snote-in.wide{max-width:560px;width:100%}
+.snote-in.scroll{max-height:min(86vh,760px);overflow:auto}
+.guide .lead{color:var(--ink);font-size:15px}
+.gstep{width:100%;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.gstep>b{font:700 12px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.gstep p b, .guide .k{color:var(--ink);font-weight:650}
+.gops{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:13.5px;color:var(--muted)}
+.gops li{display:contents}.gops li>span{font:600 12px/1.6 var(--mono);color:var(--ink);white-space:nowrap}.gops i{font-style:normal}
+.guide .tip{border-left:3px solid var(--mark);padding:2px 0 2px 10px;color:var(--ink)}
+.guide .cam{font-size:12.5px}
+.about p{color:var(--ink);font-size:14.5px;line-height:1.55}
+.about .abtop{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%}
+.about .lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--bg)}
+.about .lang button{border:0;background:transparent;color:var(--muted);font:600 11.5px/1 var(--mono);letter-spacing:.06em;padding:7px 10px;border-radius:999px;cursor:pointer}
+.about .lang button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.about .abtxt{display:flex;flex-direction:column;gap:10px}
+.about .kicker{font:700 11.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.helpbtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-weight:800;font-size:16px;box-shadow:var(--shadow);display:grid;place-items:center;padding:0}
+.snote-in textarea{width:100%;height:150px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:11px/1.4 var(--mono);padding:8px}
+.btn.del{color:var(--no);border-color:color-mix(in srgb,var(--no) 45%,var(--line))}
+.go.del{background:var(--no);border-color:var(--no)}
+.snote-in .row2{display:flex;gap:8px;flex-wrap:wrap}
+.app.done .actions{display:none}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;min-height:0}
+.ov-h{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.4;color:var(--muted)}
+.ov-h b{font-weight:800;font-stretch:80%;font-size:19px;text-transform:uppercase;color:var(--ink)}
+.ov-h .small{align-self:flex-start;padding-left:0}
+.ov-grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start;padding:2px 2px 12px;-webkit-overflow-scrolling:touch}
+.ov-t{position:relative;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:6px;display:flex;flex-direction:column;gap:4px;text-align:left;min-width:0}
+.ov-t img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;background:var(--canvas)}
+.ov-t .ov-c{font-family:var(--mono);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-t .ov-d{font-size:11px;line-height:1.3;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ov-t.on{border:2px solid var(--ink);padding:5px}
+.ov-t.sup{border-color:var(--super);background:var(--super-soft)}
+.ov-b{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:12px}
+.ov-t.sup .ov-b{background:var(--super)}
+.empty{border:1.5px dashed var(--line);border-radius:14px;padding:22px;color:var(--muted);line-height:1.5}
+.save-row{display:flex;gap:8px;flex-wrap:wrap}
+.save-row input{flex:1;min-width:150px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 13px;font-size:13px}
+.note{font-size:12px;color:var(--muted);line-height:1.4}
+@media (prefers-reduced-motion: reduce){.card,.progress div{transition:none}}
+@media (min-width:760px){
+  .app{--ts:clamp(64px, calc((100dvh - 170px)/5 - 8px), 124px);max-width:calc(460px + 2*var(--ts) + 48px);padding-right:calc(2*var(--ts) + 48px);position:relative}
+  .tray{position:absolute;right:0;top:74px;grid-template-columns:repeat(2,var(--ts));grid-template-rows:16px;grid-auto-rows:var(--ts);gap:8px}
+  .tray::before{content:'Your selection';grid-column:1/-1;align-self:end;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);height:16px}
+  .tray .sl0,.tray .sl1{aspect-ratio:auto;border-radius:12px}
+  .tray .sl1 img{border-radius:11px}
+  .tray .sl1 .x{width:24px;height:24px;font-size:15px;top:-7px;right:-7px}
+  .tray .sl1 .st{width:26px;height:26px;left:-7px;bottom:-7px}
+  .tray .sl1 .st i{width:15px;height:15px}
+}
+</style>
+
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="brand"><b>Build the Plaza</b><span>LE FRESNOY · TOURCOING</span></div>
+    <div class="meta"><span title="chosen blocks"><b id="likes">0</b> / 10 chosen</span><div class="stars" id="stars" aria-label="Super likes left"><i></i><i></i><i></i></div></div>
+  </header>
+  <div class="progress"><div id="bar"></div></div>
+  <div class="tray" id="tray" aria-label="Your current selection"></div>
+  <div class="stack" id="stack" aria-live="polite"></div>
+  <div class="actions">
+    <button class="act no" id="bNo" aria-label="No (left arrow)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button class="act super" id="bSuper" aria-label="Super like (up arrow)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.8 6.3 6.9.6-5.2 4.6 1.6 6.8L12 17.3 5.9 20.8l1.6-6.8L2.3 9.4l6.9-.6z"/></svg></button>
+    <button class="act yes" id="bYes" aria-label="Yes (right arrow)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3.2 4.5 6.9 4.5c2.1 0 3.6 1.1 5.1 2.9 1.5-1.8 3-2.9 5.1-2.9 3.7 0 6 3.7 4.5 7.2C19.5 16.4 12 21 12 21z"/></svg></button>
+  </div>
+  <div class="foot">
+    <button class="small" id="bUndo" disabled>↶ undo last</button>
+    <span class="loadnote" id="count">1 / 59</span>
+    <button class="next" id="bDone" disabled title="Go to the plaza and build your pavilion with the blocks you chose"><span class="nx-l"><span class="nx-k" id="bDoneK">Next step</span><span class="nx-t" id="bDoneT">Build your plaza</span></span><span class="nx-a" aria-hidden="true">→</span></button>
+  </div>
+</div>
+
+<div class="intro" id="intro">
+  <div class="intro-in">
+    <span class="kick">The Mechanic’s Protocol</span>
+    <h1>Build the Plaza</h1>
+    <p class="lead">Following <em>The Mechanic’s Protocol</em>, Le Fresnoy was taken apart the way a mechanic opens up a machine: separated into its structural layers and cut along a fixed grid into fragments of 5 × 5 × 5 metres. From more than 1,400 pieces, a catalogue of 59 blocks remains. Here they are put back together on the square in front of the building, through the gesture of a dating app romanticising architecture: each block is shown on its own, detached from the building, and you choose it for whatever you like about it.</p>
+    <ol class="steps">
+      <li><h4>Look <small>59 blocks</small></h4><p>The blocks appear one at a time. Rotate and zoom to study each block, then keep it or let it go.</p>
+        <p class="keys" aria-label="Controls"><span class="y">→ right · keep</span><span class="n">← left · skip</span><span class="s">↑ up · super like</span></p></li>
+      <li><h4>Select <small>max 10 · 3 ★</small></h4><p>Keep up to <b>10 blocks</b>. Up to <b>3</b> can get a super like: they are placed first, in the most prominent positions. A chosen block can be reopened in 3D from the strip at the top.</p></li>
+      <li><h4>Assemble</h4><p>Continue with <b>Build your plaza →</b> at the bottom. Your blocks appear on the square, where you arrange them into a pavilion by moving, lifting, rotating and scaling them, while keeping a route across the square open.</p></li>
+      <li><h4>Save</h4><p>Name your pavilion and add it to the shared <b>gallery</b>, next to the designs of others. Together they show which fragments and situations are chosen most often.</p></li>
+    </ol>
+    <div class="row">
+      <button class="go" id="go" disabled>Loading models…</button>
+      <button class="ghostbtn" id="goGal">View the gallery</button>
+      <button class="ghostbtn" id="goAbout">About the project</button>
+    </div>
+    <span class="loadnote" id="loadnote">0 %</span>
+  </div>
+</div>
+
+<div class="layer" id="result" hidden>
+  <div class="stage" id="stage"></div>
+  <div class="topbar">
+    <div class="tl">
+    <div class="seg" role="group" aria-label="Camera">
+      <button id="camBird" class="on">Bird’s eye</button>
+      <button id="camEye">Eye level</button>
+      <button id="camOrigin">Origin</button>
+    </div>
+    <div class="seg ur" id="urSeg" role="group" aria-label="Undo / redo">
+      <button id="bUnd" title="Undo (⌘Z / Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
+      <button id="bRed" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg></button>
+    </div>
+    <button class="figbtn" id="bFig" aria-pressed="false" title="Show a few people in the pavilion, for a sense of scale"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.2" r="2.3"/><path d="M9.2 8h5.6c1 0 1.7.8 1.7 1.7V15h-1.9v7h-2.4v-6h-.4v6H9.4v-7H7.5V9.7C7.5 8.8 8.2 8 9.2 8z"/></svg><span>Scale figures</span></button>
+    <div class="seg figvar" id="figVar" hidden role="group" aria-label="Placement of the scale figures"><button class="fvP" aria-label="Previous placement" title="Previous placement">‹</button><span class="fvN">1 / 3</span><button class="fvX" aria-label="Next placement" title="Next placement">›</button></div>
+    <button class="helpbtn" id="bHelp" title="How does it work?" aria-label="How does it work?">?</button>
+    </div>
+    <div class="legend"><span><i></i>super like</span><span><i class="m"></i>origin in Le Fresnoy (5×5×5 m)</span><span><i class="g"></i>2.5 m grid on the plaza</span></div>
+  </div>
+  <div class="pad" id="pad" hidden>
+    <div class="t"><span>Selected: <b id="padId"></b></span><button class="padX" id="padX" aria-label="Close selection" title="Done (Esc)">✓ Done</button></div>
+    <div class="pd" id="padDesc"></div>
+    <div class="grid3">
+      <span></span><button id="mvF" aria-label="Move back">▲</button><span></span>
+      <button id="mvL" aria-label="Move left">◀</button><button id="mvB" aria-label="Move forward">▼</button><button id="mvR" aria-label="Move right">▶</button>
+    </div>
+    <label class="sl"><span>Height</span><output id="oH"></output><input type="range" id="sH" min="-5" max="20" step="0.25"></label>
+    <label class="sl"><span>Rotation</span><output id="oA"></output><input type="range" id="sA" min="0" max="355" step="5"></label>
+    <label class="sl" id="rowC"><span>Scale</span><output id="oC"></output><input type="range" id="sC" min="0.5" max="3" step="0.1"></label>
+    <div class="row2"><button class="mir" id="mvMir" title="Mirror (m)">⇋ Mirror</button><button class="mir" id="mvHide" title="Hide temporarily (h)">Hide</button><button class="mir" id="mvReset" hidden>↺ Reset</button></div>
+    <div class="note" id="padNote">Click another block to select it. Arrow keys work too.</div>
+  </div>
+  <div class="sheet" id="sheet">
+    <div class="shHead"><h2 id="shTitle">Your pavilion</h2><button class="shMin" id="shMin" aria-label="Minimise panel" title="Minimise">–</button></div>
+    <div class="sum" id="sum"></div>
+    <div class="combo" id="combo" hidden></div>
+    <div class="ssec" id="secArr"><div class="slab"><b>1</b>Arrange<span>a new composition of your blocks each time</span></div>
+      <div class="arr"><button class="btn icon" id="bArrPrev" aria-label="Previous arrangement" title="Previous arrangement">‹</button><button class="btn" id="bShuffle">↻ Rearrange</button><button class="btn icon" id="bArrNext" aria-label="Next arrangement" title="Next arrangement">›</button><span class="arrN" id="arrN"></span></div></div>
+    <div class="ssec" id="secAdj"><div class="slab" id="labAdj"><b>2</b>Adjust<span>tap a block to move, lift, turn or scale it</span></div>
+      <div class="picks" id="picks"></div>
+      <div class="btns" id="editBtns">
+        <button class="btn" id="bMulti" title="Then click blocks to select them together">Select multiple</button>
+        <button class="btn" id="bAll" title="⌘A / Ctrl+A">Select all</button>
+      </div></div>
+    <div class="ssec" id="saveRow"><div class="slab"><b>3</b>Save<span>add it to the shared gallery</span></div>
+      <div class="save-row"><input id="titel" maxlength="60" placeholder="Name your pavilion (optional)" aria-label="Name your pavilion"><button class="btn dark" id="bSave">Save to the gallery</button></div>
+      <div class="figrow"><button class="figbtn" id="bFig2" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.2" r="2.3"/><path d="M9.2 8h5.6c1 0 1.7.8 1.7 1.7V15h-1.9v7h-2.4v-6h-.4v6H9.4v-7H7.5V9.7C7.5 8.8 8.2 8 9.2 8z"/></svg><span>Scale figures</span></button><div class="seg figvar" id="figVar2" hidden role="group" aria-label="Placement of the scale figures"><button class="fvP" aria-label="Previous placement">‹</button><span class="fvN">1 / 3</span><button class="fvX" aria-label="Next placement">›</button></div><span>Happy with it? Add a few people to check the size of the spaces.</span></div>
+      <div class="note" id="saveNote"></div></div>
+    <div class="sfoot" id="editFoot"><button class="small" id="bBack">Keep swiping</button><span aria-hidden="true">·</span><button class="small" id="bRestart">Start new</button></div>
+    <div class="btns" id="viewBtns" hidden>
+      <button class="btn dark" id="vEdit" hidden>Edit this design</button>
+      <button class="btn del" id="vDel" hidden>Delete</button>
+      <button class="btn dark" id="vGal">← Gallery</button>
+      <button class="btn" id="vPrev" aria-label="Previous design">◀ previous</button>
+      <button class="btn" id="vNext" aria-label="Next design">next ▶</button>
+      <button class="btn" id="vLike" hidden></button>
+      <button class="btn" id="vHome">Home</button>
+    </div>
+  </div>
+</div>
+
+<div class="layer gallery" id="gallery" hidden>
+  <div class="gal-in">
+    <div class="gal-head">
+      <div><h1>Gallery</h1><p>The blocks chosen most often, and all saved pavilions on the square in front of Le Fresnoy, ranked by likes.</p></div>
+      <div class="row"><button class="ghostbtn" id="gHome">Home</button><button class="ghostbtn" id="gMine" hidden>Edit my design</button><button class="go" id="gBuild">Start new</button></div>
+    </div>
+    <div class="sec"><div class="sechead"><h2 style="display:flex;align-items:center;gap:8px"><span class="star" aria-hidden="true" style="width:17px;height:17px"></span>Super-liked blocks</h2><span class="secsub">Each person can give three super likes, to the blocks they can’t let go of</span></div><ol class="top5 sup" id="top5S"></ol><button class="btn more" id="rankMoreS" hidden>View more</button><ol class="rank" id="rankS" hidden></ol></div>
+    <div class="sec"><div class="sechead"><h2>Liked blocks</h2><span class="secsub">Ranking of regular likes, super likes not included</span></div><ol class="top5" id="top5"></ol><button class="btn more" id="rankMore" hidden>View more</button><ol class="rank" id="rank" hidden></ol></div>
+    <div class="sec"><div class="sechead"><h2>Pavilions</h2><div class="row"><div class="seg sm" id="gSort" role="group" aria-label="Sort pavilions"><button data-s="likes" class="on">Most liked</button><button data-s="new">Newest</button></div><button class="ghostbtn sm" id="gXfer" hidden>Gallery as file</button><button class="ghostbtn sm" id="gSel">Select</button></div></div><div class="pavs" id="pavs"></div></div>
+    <div class="galbar" id="galbar" hidden><span id="gbN"></span><button class="btn" id="gbAll">All</button><button class="btn dark" id="gbShow" disabled>Together on the plaza</button><button class="btn del" id="gbDel" disabled>Delete</button></div>
+  </div>
+</div>
+
+<div class="drawer" id="drawer" hidden>
+  <div class="drawer-in">
+    <div class="row" style="justify-content:space-between"><h3>Add a block</h3><button class="btn" id="dClose">Close</button></div>
+    <div class="note" id="dNote"></div>
+    <div class="tiles" id="tiles"></div>
+  </div>
+</div>
+<div class="drawer" id="swap" hidden>
+  <div class="drawer-in">
+    <div class="row" style="justify-content:space-between"><h3>You already have 10 blocks</h3><button class="btn" id="swClose">Never mind</button></div>
+    <div class="note">Which block should <b id="swNew"></b> replace? Click the block you want to drop.</div>
+    <div class="tiles" id="swTiles"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="tpop" id="trayPop" hidden>
+  <div class="tpop-in">
+    <div class="tpv" id="tpView"><span class="cube-tag">cube 5 × 5 × 5 m</span><span class="viz-hint">drag to rotate · scroll or pinch to zoom</span>
+      <button class="tpnav prev" id="tpPrev" aria-label="Previous chosen block" title="Previous (←)">‹</button><button class="tpnav next" id="tpNext" aria-label="Next chosen block" title="Next (→)">›</button>
+      <button class="tpreset" id="tpReset" title="Reset view">↺ view</button></div>
+    <div class="tpop-t"><div class="idrow"><b id="tpId"></b><span class="lvl" id="tpN"></span></div><span id="tpDesc"></span><div class="chips" id="tpChips"></div></div>
+    <div class="tpop-b"><button class="btn" id="tpSup"></button><button class="btn" id="tpRm">Remove</button><button class="btn" id="tpX">Close</button></div>
+  </div>
+</div>
+<div class="snote" id="superNote" hidden role="alertdialog" aria-labelledby="snT">
+  <div class="snote-in">
+    <span class="star" aria-hidden="true"></span>
+    <h3 id="snT">Pick one favourite first</h3>
+    <p>Before you can continue to the plaza, you need to pick at least one favourite. Tap the star on a block in your selection (on your phone: tap the block itself), or give a super like while swiping.</p>
+    <button class="go" id="snOk">OK</button>
+  </div>
+</div>
+
+<div class="snote" id="delNote" hidden role="alertdialog" aria-labelledby="dnT">
+  <div class="snote-in">
+    <h3 id="dnT">Delete design?</h3>
+    <p><b id="dnName"></b> <span id="dnVerb">will be</span> removed from the gallery for good. This can’t be undone.</p>
+    <div class="row2"><button class="btn" id="dnNo">Cancel</button><button class="go del" id="dnYes">Delete</button></div>
+  </div>
+</div>
+
+<div class="snote" id="xferNote" hidden role="dialog" aria-labelledby="xfT">
+  <div class="snote-in wide">
+    <h3 id="xfT">Gallery as file</h3>
+    <p>Save your gallery as a file so you don’t lose it, or to load it in another browser. To add a saved gallery: paste its text below and click Load.</p>
+    <textarea id="xfTxt" spellcheck="false" aria-label="Gallery as text"></textarea>
+    <div class="row2"><button class="go" id="xfDl">Download file</button><button class="btn" id="xfCopy">Copy</button><button class="btn" id="xfIn">Load</button><button class="btn" id="xfX">Close</button></div>
+  </div>
+</div>
+
+<div class="snote" id="helpNote" hidden role="dialog" aria-labelledby="hnT">
+  <div class="snote-in wide scroll guide">
+    <h3 id="hnT">Build your pavilion</h3>
+    <p class="lead">Your blocks are already on the square. Go as far as you like.</p>
+    <div class="gstep"><b>1 · Quick</b><p>Click <span class="k">Rearrange</span>: the site puts your blocks together in a new way each time. Repeat until you see a set-up you like. With <span class="k">‹</span> and <span class="k">›</span> you can go back to one of the last three options.</p></div>
+    <div class="gstep"><b>2 · Go further</b><p>Tap a block, on the square or in your selection below. Then you can:</p>
+      <ul class="gops">
+        <li><span>▲ ▼ ◀ ▶</span><i>move it, in steps of 1.25 m</i></li>
+        <li><span>Height</span><i>lift or lower it, in steps of 25 cm</i></li>
+        <li><span>Rotation</span><i>turn it, in steps of 5°</i></li>
+        <li><span>Scale</span><i>make it smaller or bigger, from 0.5 to 3×</i></li>
+        <li><span>⇋</span><i>mirror it, or hide it for a while</i></li>
+        <li><span>Several</span><i>use <span class="k">Select multiple</span> or <span class="k">Select all</span> to edit a group together</i></li>
+        <li><span>↶ ↷</span><i>undo and redo</i></li>
+      </ul></div>
+    <div class="gstep"><b>3 · Save</b><p>Give your pavilion a name and save it to the gallery, next to everyone else’s designs. You can still edit it later.</p></div>
+    <p class="tip">Think in situations rather than shapes: a passage, a squeeze, a threshold, a shelter, a place to gather. Always keep a route across the square open.</p>
+    <p class="cam">Camera: drag to look around, scroll or pinch to zoom. <b>Origin</b> shows where each block sat in Le Fresnoy. You can reopen this guide with <b>?</b> at the top.</p>
+    <div class="row2"><button class="go" id="hnOk">Let’s go</button></div>
+  </div>
+</div>
+
+<div class="snote" id="aboutNote" hidden role="dialog" aria-labelledby="abT">
+  <div class="snote-in wide scroll about">
+    <div class="abtop"><span class="kicker">The Mechanic’s Protocol</span><div class="lang" role="group" aria-label="Language"><button data-l="en" aria-pressed="true">EN</button><button data-l="nl" aria-pressed="false">NL</button><button data-l="fr" aria-pressed="false">FR</button></div></div>
+    <h3 id="abT">About the project</h3>
+    <div class="abtxt" data-lang="en" lang="en">
+      <p>My project looks at Le Fresnoy the way a mechanic looks at a machine. This way of looking grew out of observing everyday life around the building (people working, repairing, moving through and occupying the city). What struck me most were the local mechanics and the people tinkering with their cars out in the open. From this came <em>The Mechanic’s Protocol</em>: an approach in which Le Fresnoy is treated not as a finished object, but as an assembly that can be inspected, taken apart, sampled and put back together.</p>
+      <p>I first separated the building into its structural layers. I then cut it into pieces of exactly the same size, following a fixed grid of 5 × 5 × 5 metres. Because every piece has the same dimensions, fragments from very different parts of the building become directly comparable. From more than 1,400 fragments, I selected a catalogue of 59 blocks. Placed side by side, they reveal relationships within the building that normally remain invisible. Detached from the depth and overlaps of the building, the blocks expose spatial qualities: spaces that were never designed as rooms, yet are strong enough to give rise to new architectural typologies.</p>
+      <p>Once taken out of their context, these spaces begin to behave as autonomous, almost sculptural objects. They become <em>folies</em>, in the spirit of Tschumi’s own <em>folies</em> at the Parc de la Villette: small architectural pieces without a fixed programme that invite events, uses and interpretations. The fragments are moved, rotated, lifted, scaled, overlapped and recombined on the square in front of Le Fresnoy. Every new relationship between the fragments produces a spatiality of its own, such as flow, compression, release, threshold, shelter, gathering, obstruction or emptiness.</p>
+      <p>Rather than one fixed pavilion, I develop a system. It is participative: the components of the building are made available, and anyone can choose them and place them on the square through the online platform <em>Build the Plaza</em>. The system does more than produce options; it romanticises architecture and tries to make it accessible to its surroundings. The context (the grid and the spatial operations) filters what can be built, while the choices of the participants reveal which blocks and situations the neighbourhood itself prefers. Every saved design joins a shared gallery, where you can see the most chosen blocks and also like pavilions or configurations, working towards an ‘ideal’.</p>
+      <p>In doing so, the project deliberately romanticises architecture by borrowing the gesture of a dating app. Each block appears on its own, detached from the building, like a profile with a short description: a spiral stair, a fragment of facade, a covered gallery. You no longer see it as part of a larger whole, but as something with a character of its own. So you choose not by function or efficiency, but by what appeals to you: a proportion, an opening, a piece of structure you would otherwise never notice. With three super likes you mark the blocks you really don’t want to let go of; they get the most visible place on the square. Designing thus becomes a matter of attraction rather than calculation. By approaching architecture in this way, the project makes it accessible to those who rarely give it a thought, and searches among many choices for an ideal: the perfect pavilion, or that one ideal 5 × 5 × 5 metre block.</p>
+      <p>The square thus becomes an architectural playground where fragments, urban movements and configurations interact. The aim is not to place a single object on the square and consider it resolved, but to let the neighbourhood help decide what happens there, so that a site people pass through becomes a place they occupy, appropriate and return to. In this way, the project explores how dissecting an existing architecture can reveal new spatial typologies and forge new relationships between Le Fresnoy as a place of creative production and the everyday life of the surrounding city.</p>
+    </div>
+    <div class="abtxt" data-lang="nl" lang="nl" hidden>
+      <p>Mijn project bekijkt Le Fresnoy zoals een mecanicien naar een machine kijkt. Die manier van kijken ontstond uit het observeren van het alledaagse leven rond het gebouw (mensen die werken, herstellen, zich verplaatsen en de stad in gebruik nemen). Vooral de garagisten en de mensen die in openlucht aan hun auto sleutelden, vielen me op. Daaruit ontstond <em>The Mechanic’s Protocol</em>: een benadering waarin Le Fresnoy niet wordt beschouwd als een afgewerkt object, maar als een assemblage die je kan inspecteren, demonteren, samplen en opnieuw samenstellen.</p>
+      <p>Eerst heb ik het gebouw opgedeeld in zijn structurele lagen. Daarna heb ik het in stukken van exact dezelfde grootte gesneden, volgens een vast raster van 5 × 5 × 5 meter. Omdat elk stuk even groot is, worden fragmenten uit heel verschillende delen van het gebouw rechtstreeks vergelijkbaar. Uit meer dan 1.400 fragmenten selecteerde ik een catalogus van 59 blokken. Naast elkaar gelegd tonen ze relaties binnen het gebouw die normaal gezien onzichtbaar blijven. Losgemaakt uit de diepte en de overlappingen van het gebouw leggen de blokken ruimtelijke kwaliteiten bloot: ruimtes die nooit als kamer ontworpen zijn, maar sterk genoeg zijn om aanleiding te geven tot nieuwe architecturale typologieën.</p>
+      <p>Eenmaal uit hun context gehaald, gaan deze ruimtes zich gedragen als autonome, bijna sculpturale objecten. Ze worden <em>folies</em>, in de geest van Tschumi’s eigen <em>folies</em> in het Parc de la Villette: kleine architecturale stukken zonder vast programma, die uitnodigen tot gebeurtenissen, gebruik en interpretatie. De fragmenten worden verplaatst, geroteerd, opgetild, geschaald, over elkaar gelegd en opnieuw gecombineerd op het plein voor Le Fresnoy. Elke nieuwe verhouding tussen de fragmenten brengt een eigen ruimtelijkheid voort, zoals doorstroming, compressie, ontspanning, drempel, beschutting, samenkomst, obstructie of leegte.</p>
+      <p>In plaats van één vast paviljoen ontwikkel ik een systeem. Dat systeem is participatief: de componenten van het gebouw worden beschikbaar gesteld, en iedereen kan ze kiezen en op het plein plaatsen via het online platform <em>Build the Plaza</em>. Het systeem doet meer dan mogelijkheden voortbrengen; het romantiseert architectuur en probeert ze toegankelijk te maken voor haar omgeving. De context (het raster en de ruimtelijke operaties) filtert wat gebouwd kan worden, terwijl de keuzes van de deelnemers tonen welke blokken en situaties de buurt zelf verkiest. Elk bewaard ontwerp komt in een gedeelde galerij, waar je de meest gekozen blokken kunt bekijken, maar ook paviljoenen of configuraties kunt liken om zo tot een ‘ideaal’ te komen.</p>
+      <p>Daarbij romantiseert het project architectuur bewust, door het gebaar van een datingapp over te nemen. Elk blok verschijnt afzonderlijk, losgemaakt uit het gebouw, als een profiel met een korte beschrijving: een wenteltrap, een gevelfragment, een overdekte galerij. Je ziet het niet langer als onderdeel van een groter geheel, maar als iets met een eigen karakter. Je kiest dan ook niet op functie of efficiëntie, maar op wat je aanspreekt: een verhouding, een opening, een stuk constructie dat je anders nooit zou opmerken. Met drie superlikes duid je de blokken aan die je echt niet wilt loslaten; zij krijgen de meest zichtbare plaats op het plein. Ontwerpen wordt zo een kwestie van aantrekking in plaats van berekening. Door architectuur op die manier te benaderen, wordt ze toegankelijk voor wie er normaal weinig bij stilstaat, en zoekt het project tussen vele keuzes naar een ideaal: het perfecte paviljoen, of dat ene ideale blok van 5 × 5 × 5 meter.</p>
+      <p>Zo wordt het plein een architecturale speelplaats waar fragmenten, stedelijke bewegingen en configuraties op elkaar inwerken. Het doel is niet om er één object neer te zetten en het daarmee als opgelost te beschouwen, maar om de buurt mee te laten bepalen wat er gebeurt, zodat een plek waar mensen doorheen lopen een plaats wordt die ze in gebruik nemen, zich toe-eigenen en waar ze naar terugkeren. Zo onderzoekt het project hoe het ontleden van een bestaande architectuur nieuwe ruimtelijke typologieën kan blootleggen en nieuwe relaties kan leggen tussen Le Fresnoy als creatieve maakplek en het alledaagse leven van de omliggende stad.</p>
+    </div>
+    <div class="abtxt" data-lang="fr" lang="fr" hidden>
+      <p>Mon projet regarde Le Fresnoy comme un mécanicien regarde une machine. Ce regard est né de l’observation de la vie quotidienne autour du bâtiment (des personnes qui travaillent, réparent, se déplacent et s’approprient la ville). Ce sont surtout les garagistes et les personnes qui bricolaient leur voiture en plein air qui ont retenu mon attention. De là est né <em>The Mechanic’s Protocol</em> : une approche dans laquelle Le Fresnoy n’est pas considéré comme un objet achevé, mais comme un assemblage que l’on peut inspecter, démonter, échantillonner et remonter.</p>
+      <p>J’ai d’abord décomposé le bâtiment en ses couches structurelles. Je l’ai ensuite découpé en morceaux de taille strictement identique, selon une trame fixe de 5 × 5 × 5 mètres. Comme chaque morceau a les mêmes dimensions, des fragments issus de parties très différentes du bâtiment deviennent directement comparables. Parmi plus de 1 400 fragments, j’ai sélectionné un catalogue de 59 blocs. Placés côte à côte, ils révèlent des relations au sein du bâtiment qui restent normalement invisibles. Détachés de l’épaisseur et des superpositions du bâtiment, les blocs mettent au jour des qualités spatiales : des espaces qui n’ont jamais été conçus comme des pièces, mais qui sont assez forts pour donner naissance à de nouvelles typologies architecturales.</p>
+      <p>Une fois sortis de leur contexte, ces espaces se comportent comme des objets autonomes, presque sculpturaux. Ils deviennent des <em>folies</em>, dans l’esprit des propres <em>folies</em> de Tschumi au Parc de la Villette : de petites pièces architecturales sans programme fixe, qui invitent à des événements, des usages et des interprétations. Les fragments sont déplacés, tournés, soulevés, mis à l’échelle, superposés et recombinés sur la place devant Le Fresnoy. Chaque nouvelle relation entre les fragments produit sa propre spatialité, comme le flux, la compression, le relâchement, le seuil, l’abri, le rassemblement, l’obstruction ou le vide.</p>
+      <p>Plutôt qu’un pavillon figé, je développe un système. Ce système est participatif : les composants du bâtiment sont mis à disposition, et chacun peut les choisir et les placer sur la place via la plateforme en ligne <em>Build the Plaza</em>. Le système fait plus que produire des possibilités ; il romantise l’architecture et cherche à la rendre accessible à son environnement. Le contexte (la trame et les opérations spatiales) filtre ce qui peut être construit, tandis que les choix des participants montrent quels blocs et quelles situations le quartier lui-même préfère. Chaque projet enregistré rejoint une galerie commune, où l’on peut voir les blocs les plus choisis, mais aussi aimer des pavillons ou des configurations, pour tendre vers un « idéal ».</p>
+      <p>Ce faisant, le projet romantise délibérément l’architecture en reprenant le geste d’une application de rencontre. Chaque bloc apparaît seul, détaché du bâtiment, comme un profil accompagné d’une courte description : un escalier en colimaçon, un fragment de façade, une galerie couverte. On ne le voit plus comme une partie d’un ensemble plus grand, mais comme quelque chose qui a son propre caractère. On ne choisit donc pas selon la fonction ou l’efficacité, mais selon ce qui nous attire : une proportion, une ouverture, un morceau de structure que l’on n’aurait jamais remarqué autrement. Avec trois super likes, on désigne les blocs dont on ne veut vraiment pas se séparer ; ils obtiennent l’emplacement le plus visible sur la place. Concevoir devient ainsi une affaire d’attirance plutôt que de calcul. En abordant l’architecture de cette manière, le projet la rend accessible à ceux qui n’y prêtent guère attention, et cherche parmi de nombreux choix un idéal : le pavillon parfait, ou ce bloc idéal de 5 × 5 × 5 mètres.</p>
+      <p>La place devient ainsi un terrain de jeu architectural où fragments, mouvements urbains et configurations interagissent. Le but n’est pas d’y poser un objet unique et de considérer la question comme résolue, mais de laisser le quartier participer aux décisions sur ce qui s’y passe, afin qu’un lieu que l’on traverse devienne un endroit que l’on occupe, que l’on s’approprie et où l’on revient. Le projet explore ainsi comment la dissection d’une architecture existante peut révéler de nouvelles typologies spatiales et tisser de nouvelles relations entre Le Fresnoy, lieu de création, et la vie quotidienne de la ville environnante.</p>
+    </div>
+    <div class="row2"><button class="go" id="abOk">Start swiping</button><button class="btn" id="abX">Close</button></div>
+  </div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const BLOCKS=[{"id":"-61_+06_+0","v":19,"el":["facade","column"],"t":"","d":"Classical facade with an arched window."},{"id":"-62_+01_+0","v":50,"el":["floor","facade","column","beam","stair","railing"],"t":"","d":"Spiral stair against a facade wall with a small landing."},{"id":"-62_+01_-1","v":54,"el":["floor","facade","column","beam","stair","railing"],"t":"","d":"Spiral stair in a walled corner."},{"id":"-62_+02_+0","v":70,"el":["floor","ceiling","roof","facade","interior wall","column","beam","stair","railing"],"t":"","d":"Covered gallery with balusters."},{"id":"-62_+07_-1","v":26,"el":["floor","stair","railing"],"t":"","d":"Three-flight stair with a sloping plane below."},{"id":"-62_+08_+0","v":15,"el":["facade","stair","railing"],"t":"","d":"Slanted wall with a handrail."},{"id":"-63_+01_+0","v":74,"el":["floor","facade","interior wall","column","beam","stair","railing"],"t":"","d":"Spiral stair on a platform with a passage beside it."},{"id":"-64_+04_+0","v":32,"el":["floor","beam","railing"],"t":"","d":"Floating slab at about 3 m."},{"id":"-65_+05_-1","v":47,"el":["floor","interior wall","column","beam","equipment"],"t":"","d":"Corner wall with a shelf and a ladder."},{"id":"-66_+00_+0","v":39,"el":["floor","ceiling","facade","interior wall","column","beam"],"t":"","d":"Low raised floor between two walls."},{"id":"-66_+00_-1","v":38,"el":["floor","facade","interior wall","column","beam"],"t":"","d":"Columns and beams on a floor."},{"id":"-67_+00_-1","v":54,"el":["floor","interior wall","column","beam","stair","railing"],"t":"","d":"Two walls with door openings and columns."},{"id":"-67_+01_+0","v":72,"el":["floor","ceiling","roof","facade","interior wall","column","beam","railing"],"t":"","d":"Covered room with a roof terrace and railing."},{"id":"-68_+00_-1","v":70,"el":["floor","interior wall","column","beam","stair","railing"],"t":"","d":"Stair to an intermediate platform between walls."},{"id":"-68_+05_+3","v":20,"el":["roof","glass","beam"],"t":"","d":"Curved roof shell with skylights."},{"id":"-68_-03_+2","v":58,"el":["floor","roof","glass","beam","railing"],"t":"","d":"Steel frame with a flat roof and railings."},{"id":"-68_-04_+1","v":58,"el":["floor","roof","glass","beam","stair","railing"],"t":"","d":"Stairs and landings around a glass wall."},{"id":"-69_+00_-1","v":63,"el":["floor","ceiling","interior wall","column","beam","stair","railing"],"t":"","d":"Curved flight of steps in an enclosed space."},{"id":"-69_+02_+0","v":75,"el":["floor","ceiling","roof","facade","interior wall","glass","column","beam","stair","railing"],"t":"","d":"Closed room with a stair and railing above."},{"id":"-69_+02_+1","v":68,"el":["floor","ceiling","roof","facade","beam","stair","railing"],"t":"","d":"Spiral stair between two fenced platforms."},{"id":"-69_+03_+0","v":75,"el":["floor","ceiling","roof","facade","interior wall","glass","beam","railing"],"t":"","d":"Solid volume with a glass wall and roof platform."},{"id":"-69_-02_-1","v":61,"el":["floor","interior wall","glass","column"],"t":"","d":"Wall with two round openings next to a glass facade."},{"id":"-69_-10_+0","v":22,"el":["beam","stair","railing"],"t":"","d":"Freestanding straight stair with a handrail."},{"id":"-70_+02_+0","v":58,"el":["floor","ceiling","roof","facade","interior wall","glass","column","beam","railing"],"t":"","d":"Two stacked slabs with a railing and a sloping slab."},{"id":"-70_+03_+1","v":28,"el":["roof","facade","column","railing"],"t":"","d":"Freestanding corner wall, sloping roof plane and railings."},{"id":"-70_+06_+1","v":46,"el":["floor","ceiling","roof","facade","interior wall","beam","stair","railing"],"t":"","d":"Straight stair to a landing above sloping planes."},{"id":"-70_+07_-1","v":59,"el":["floor","ceiling","facade","interior wall","stair"],"t":"","d":"Crossing walls with passages and niches."},{"id":"-70_+08_+0","v":35,"el":["floor","ceiling","facade","interior wall","glass","beam","railing"],"t":"","d":"Curved shell wall with a small balcony."},{"id":"-70_-01_+1","v":32,"el":["ceiling","roof","facade","glass","beam","railing"],"t":"","d":"Sloping glass roof on a triangular facade."},{"id":"-70_-03_+1","v":28,"el":["ceiling","roof","facade","glass","column","railing"],"t":"","d":"Corner walls with a small roof and curved railings."},{"id":"-70_-12_-1","v":36,"el":["beam","stair","railing"],"t":"","d":"Wide stair with an intermediate landing and railings."},{"id":"-71_-07_+0","v":70,"el":["floor","ceiling","roof","facade","interior wall","column","beam","railing"],"t":"","d":"Two storeys around a core with a roof railing."},{"id":"-71_-09_+2","v":16,"el":["roof","beam"],"t":"","d":"Steel truss with a roof slab, a piece of Tschumi's large roof."},{"id":"-72_-06_+0","v":34,"el":["floor","ceiling","facade","interior wall","column","beam","railing"],"t":"","d":"Wall with windows, a floor and beams above."},{"id":"-72_-07_+0","v":54,"el":["floor","ceiling","facade","interior wall","column","railing"],"t":"","d":"Shaft with a balcony and a round ventilation duct."},{"id":"-72_-07_-1","v":52,"el":["floor","ceiling","facade","interior wall","column"],"t":"","d":"Small room with a flat roof on a single column."},{"id":"-73_+03_+1","v":30,"el":["floor","beam","stair","railing"],"t":"","d":"Low steps with railings."},{"id":"-73_+07_+1","v":71,"el":["floor","facade","interior wall","beam","railing"],"t":"","d":"Walls with a gateway and a mezzanine floor."},{"id":"-76_+06_-1","v":37,"el":["floor","interior wall","stair"],"t":"","d":"Stepped floor like an auditorium rake."},{"id":"-76_+07_-1","v":72,"el":["floor","interior wall","column","stair","railing"],"t":"","d":"Stair between walls."},{"id":"-77_-06_+0","v":70,"el":["floor","ceiling","facade","interior wall","column","beam","railing"],"t":"","d":"Tall wall with pilasters and a railing in front."},{"id":"-78_-07_+0","v":32,"el":["floor","facade","column","beam","stair","railing"],"t":"","d":"Small platform with steps and railings."},{"id":"-79_-02_+0","v":45,"el":["floor","ceiling","roof","facade","interior wall","column","beam","railing"],"t":"","d":"Tree-shaped steel column under a slab."},{"id":"-79_-03_-1","v":60,"el":["floor","facade","interior wall","column","beam","stair","railing"],"t":"","d":"Raised landing with a wall and four stairs."},{"id":"-80_-03_+0","v":63,"el":["floor","ceiling","roof","interior wall","column","beam","railing"],"t":"","d":"Two floor slabs on a round column surrounded by panels."},{"id":"-80_-03_+2","v":58,"el":["floor","roof","facade","column","beam","railing","equipment"],"t":"","d":"Flat roof on a round column with a fenced platform and ladder."},{"id":"-81_+00_-1","v":72,"el":["floor","facade","interior wall","column","beam"],"t":"","d":"Covered floor between walls."},{"id":"-81_+05_-1","v":28,"el":["floor","facade","beam","stair","railing"],"t":"","d":"Small tall space with bars and a footbridge."},{"id":"-81_-02_+1","v":40,"el":["floor","roof","facade","column","beam","railing"],"t":"","d":"Raised deck with railings above a sunken basin."},{"id":"-82_-06_-1","v":17,"el":["floor","stair","railing"],"t":"","d":"Freestanding steel stair with a short landing."},{"id":"-63_-04_+2","v":9,"el":["roof","beam"],"t":"","d":"Narrow roof slab on a steel beam.","k":1},{"id":"-65_-06_+1","v":2,"el":["beam"],"t":"","d":"Two loose beam fragments.","k":1},{"id":"-69_-08_+1","v":4,"el":["railing"],"t":"","d":"Freestanding railing.","k":1},{"id":"-72_-08_+1","v":12,"el":["column","railing"],"t":"","d":"Tall balustrade wall between columns.","k":1},{"id":"-72_-09_+1","v":14,"el":["column","railing"],"t":"","d":"Corner of a tall balustrade wall with columns.","k":1},{"id":"-80_-08_-1","v":6,"el":["roof","column","beam"],"t":"","d":"Column with a small roof plane and a brace.","k":1},{"id":"-81_+07_+1","v":3,"el":["roof","facade"],"t":"","d":"Roof edge on a narrow facade strip.","k":1},{"id":"-81_-04_+1","v":10,"el":["facade","railing"],"t":"","d":"Low facade edge with a railing and a change in level.","k":1},{"id":"-81_-06_+1","v":6,"el":["facade","railing"],"t":"","d":"Corner of a low facade edge with a railing.","k":1}];
+const INSITU={"-61_+06_+0":[58.41,5.93,-75.17],"-62_+01_+0":[53.41,5.93,-50.15],"-62_+01_-1":[53.41,0.93,-50.15],"-62_+02_+0":[53.41,5.93,-55.15],"-62_+07_-1":[53.41,0.93,-80.17],"-62_+08_+0":[53.41,5.93,-85.17],"-63_+01_+0":[48.41,5.93,-50.15],"-64_+04_+0":[43.4,5.93,-65.16],"-65_+05_-1":[38.4,0.93,-70.16],"-66_+00_+0":[33.4,5.93,-45.15],"-66_+00_-1":[33.4,0.93,-45.15],"-67_+00_-1":[28.39,0.93,-45.15],"-67_+01_+0":[28.39,5.93,-50.15],"-68_+00_-1":[23.39,0.93,-45.15],"-68_+05_+3":[23.39,20.93,-70.16],"-68_-03_+2":[23.39,15.93,-30.14],"-68_-04_+1":[23.39,10.93,-25.14],"-69_+00_-1":[18.39,0.93,-45.15],"-69_+02_+0":[18.39,5.93,-55.15],"-69_+02_+1":[18.39,10.93,-55.15],"-69_+03_+0":[18.39,5.93,-60.16],"-69_-02_-1":[18.39,0.93,-35.14],"-69_-10_+0":[18.39,5.93,4.88],"-70_+02_+0":[13.39,5.93,-55.15],"-70_+03_+1":[13.38,10.93,-60.16],"-70_+06_+1":[13.38,10.93,-75.17],"-70_+07_-1":[13.38,0.93,-80.17],"-70_+08_+0":[13.38,5.93,-85.17],"-70_-01_+1":[13.39,10.93,-40.14],"-70_-03_+1":[13.39,10.93,-30.14],"-70_-12_-1":[13.39,0.93,14.89],"-71_-07_+0":[8.38,5.93,-10.13],"-71_-09_+2":[8.38,15.93,-0.12],"-72_-06_+0":[3.38,5.93,-15.13],"-72_-07_+0":[3.38,5.93,-10.13],"-72_-07_-1":[3.38,0.93,-10.13],"-73_+03_+1":[-1.62,10.93,-60.16],"-73_+07_+1":[-1.63,10.93,-80.17],"-76_+06_-1":[-16.63,0.93,-75.16],"-76_+07_-1":[-16.63,0.93,-80.17],"-77_-06_+0":[-21.64,5.93,-15.13],"-78_-07_+0":[-26.64,5.93,-10.12],"-79_-02_+0":[-31.64,5.93,-35.14],"-79_-03_-1":[-31.64,0.93,-30.14],"-80_-03_+0":[-36.64,5.93,-30.14],"-80_-03_+2":[-36.64,15.93,-30.14],"-81_+00_-1":[-41.65,0.93,-45.15],"-81_+05_-1":[-41.65,0.93,-70.16],"-81_-02_+1":[-41.65,10.93,-35.14],"-82_-06_-1":[-46.65,0.93,-15.13],"-63_-04_+2":[48.41,15.93,-25.14],"-65_-06_+1":[38.4,10.93,-15.13],"-69_-08_+1":[18.39,10.93,-5.12],"-72_-08_+1":[3.38,10.93,-5.12],"-72_-09_+1":[3.38,10.93,-0.12],"-80_-08_-1":[-36.64,0.93,-5.12],"-81_+07_+1":[-41.65,10.93,-80.17],"-81_-04_+1":[-41.65,10.93,-25.13],"-81_-06_+1":[-41.65,10.93,-15.13]};
+const EL_COLOR={"floor": "#5200a5", "ceiling": "#a55252", "roof": "#00a5a5", "facade": "#52a57c", "interior wall": "#ffff00", "glass": "#a5a500", "column": "#a5a500", "beam": "#a50000", "stair": "#ffbf7f", "railing": "#ff7f7f", "equipment": "#7fff7f"};
+const ENV={"buildings":[[[-67.96,7.98],[-68.45,8.64],[-68.66,12.1],[-71.35,12.15],[-71.95,14.35],[-72.07,17.02],[-68.66,21.52],[-67.56,9.1]],[[-18.06,81.64],[-17.3,64.04],[-22.6,63.56],[-23.23,65.13],[-25.33,64.46],[-25.56,63.42],[-35.42,63.11],[-35.52,63.96],[-36.34,64.29],[-33.14,68.52],[-32.64,68.47],[-32.46,69.43],[-25.28,78.93],[-24.45,78.92],[-23.76,77.83],[-21.29,78.11],[-20.76,78.54],[-20.76,81.75]],[[-56.98,9.22],[-60.21,9.04],[-60.72,9.46],[-61.29,26.29],[-57.68,26.27],[-56.72,12.79]],[[-28.16,22.71],[-29.32,22.51],[-32.13,23.39],[-35.71,26.67],[-27.9,27.18]],[[-84.51,-60.73],[-93.79,-53.71],[-93.97,-50.84],[-97.1,-51.21],[-100.45,-48.68],[-100.74,-44.42],[-105.4,-44.85],[-107.9,-42.85],[-107.89,-39.14],[-101.28,-39.08],[-101.01,-35.78],[-94.77,-35.47],[-95.97,-14.6],[-91.76,-9.04],[-90.83,-25.88],[-93.0,-27.54],[-93.54,-29.95],[-92.82,-31.48],[-90.47,-32.81],[-90.93,-35.58],[-89.74,-37.61],[-87.8,-38.63],[-85.36,-37.95],[-85.03,-38.35],[-84.47,-44.68],[-84.93,-45.91],[-84.31,-47.66],[-83.72,-59.57]],[[-26.6,11.99],[-36.5,11.87],[-37.09,14.19],[-47.01,14.28],[-47.6,31.11],[-38.43,31.33],[-38.71,29.35],[-37.01,28.06],[-36.98,27.12],[-34.39,24.33],[-31.74,22.65],[-27.75,21.6],[-27.87,19.4],[-26.4,17.48]],[[-53.69,-43.7],[-54.93,-43.86],[-55.55,-43.1],[-58.82,-43.3],[-59.35,-42.78],[-59.32,-40.42],[-63.49,-40.12],[-63.96,-41.02],[-68.24,-41.05],[-68.74,-39.99],[-68.85,-35.3],[-64.4,-34.92],[-64.63,-32.78],[-63.38,-31.88],[-59.15,-31.79],[-58.6,-34.79],[-54.21,-34.92]],[[32.41,71.19],[31.7,70.57],[31.71,68.69],[28.95,68.58],[28.3,67.91],[24.57,67.66],[23.06,68.3],[20.72,68.11],[20.1,67.33],[16.08,67.87],[13.55,66.96],[12.06,67.58],[9.2,67.57],[8.89,66.85],[2.99,66.98],[1.95,66.19],[1.73,65.05],[-1.29,64.9],[-2.0,66.24],[-3.75,66.6],[-4.73,65.77],[-5.1,64.27],[-7.65,64.03],[-8.59,65.9],[-10.33,65.6],[-10.92,65.99],[-11.5,76.36],[-4.93,77.03],[-4.23,76.15],[-0.9,76.78],[2.42,76.65],[2.44,79.67],[3.6,80.37],[3.68,81.73],[7.8,81.92],[8.23,81.62],[8.81,74.41],[12.6,75.11],[23.26,75.64],[22.56,82.77],[31.77,75.81]],[[-51.52,-84.68],[-52.92,-84.6],[-56.08,-82.07],[-57.23,-62.15],[-56.71,-61.77],[-55.52,-61.78],[-54.93,-63.12],[-52.56,-63.21]],[[57.83,22.5],[53.87,22.73],[53.26,23.25],[53.56,24.0],[55.05,24.39],[54.75,28.21],[54.26,28.7],[52.24,28.74],[51.12,34.85],[52.95,37.42],[57.12,37.36]],[[84.9,20.05],[82.93,20.59],[82.47,23.76],[80.58,23.49],[79.68,24.0],[79.52,20.61],[69.25,21.6],[68.46,38.36],[72.58,38.75],[73.41,38.24],[74.49,38.79],[78.13,39.01],[78.81,38.62],[80.37,39.07],[84.14,36.23],[84.21,35.49],[84.82,35.71],[90.17,31.67],[85.94,31.15],[85.8,29.86],[84.58,29.18]],[[78.13,-19.53],[63.71,-18.41],[60.56,-17.18],[60.09,-14.27],[60.42,-13.78],[59.45,-11.41],[59.66,-9.52],[59.05,-8.8],[58.83,-5.24],[58.25,-4.74],[57.76,-1.43],[58.1,-0.94],[57.25,0.74],[56.9,2.9],[57.29,3.42],[56.67,4.48],[56.24,8.04],[64.55,9.49],[66.2,10.29],[67.49,9.91],[67.63,8.85],[76.4,8.14],[76.9,6.36],[79.51,5.96],[78.64,5.01],[74.86,4.96],[75.31,4.3],[74.8,0.76],[76.4,0.35],[74.7,-1.34],[74.0,-3.48],[75.68,-5.47],[75.24,-7.98],[77.34,-8.47],[76.58,-12.3],[78.18,-12.7],[77.39,-18.08],[78.46,-18.59]],[[97.06,-10.45],[95.91,-10.83],[96.03,-6.85],[93.89,-7.01],[94.11,-10.66],[92.86,-10.15],[92.33,-8.54],[93.06,-6.62],[95.09,-5.78],[97.01,-6.55],[97.81,-8.28]],[[122.73,1.26],[119.09,-3.56],[118.12,-3.15],[117.67,-4.21],[115.5,-3.86],[115.83,1.22],[114.06,1.66],[113.08,-6.39],[112.08,-6.23],[112.37,-3.48],[111.09,-2.9],[111.17,-1.68],[109.54,-0.98],[108.72,-6.07],[106.57,-5.69],[106.87,-2.5],[105.16,-1.74],[104.75,-5.39],[103.6,-5.77],[102.47,-5.26],[103.06,2.16],[101.28,3.03],[100.77,-4.04],[100.08,-5.54],[100.69,-6.12],[101.35,-5.67],[102.68,-6.08],[102.62,-8.68],[109.16,-9.82],[109.57,-6.68],[110.93,-6.52],[111.05,-9.52],[113.06,-9.92],[113.35,-11.15],[108.98,-16.93],[108.57,-16.65],[108.34,-17.78],[105.01,-21.87],[103.69,-21.37],[100.71,-21.62],[99.3,-20.97],[98.97,-21.37],[95.47,-21.05],[94.96,-20.54],[94.1,-20.96],[86.42,-20.09],[87.21,-7.99],[88.69,-4.39],[87.97,-3.73],[88.34,-3.98],[89.34,-3.28],[89.87,-3.68],[89.18,-4.55],[89.58,-4.89],[90.4,-4.52],[90.38,-3.64],[91.6,-3.8],[91.41,-4.87],[91.94,-5.27],[92.31,-4.87],[93.94,-5.3],[92.19,-6.98],[91.56,-6.95],[91.35,-9.82],[91.88,-9.71],[94.0,-11.67],[93.94,-12.93],[95.57,-13.63],[95.83,-11.92],[98.12,-9.79],[98.18,-13.37],[99.95,-13.94],[100.66,-7.53],[98.47,-7.83],[96.5,-5.6],[98.26,-5.2],[98.51,2.72],[96.74,3.13],[96.2,-4.66],[93.98,-4.77],[93.63,-3.78],[94.12,-0.77],[93.64,-0.55],[93.78,-1.11],[92.91,-1.55],[92.44,-1.19],[93.26,-0.54],[92.35,0.15],[91.81,-1.4],[89.46,-1.28],[89.42,0.91],[88.0,1.27],[91.67,5.15],[90.54,4.91],[90.46,6.07],[88.4,8.52],[85.82,8.09],[84.77,6.95],[82.83,7.53],[83.43,11.74],[86.74,11.52],[86.91,9.85],[88.52,9.23],[88.87,11.07],[89.51,11.37],[93.21,10.56],[93.54,10.96],[97.6,10.27],[99.85,10.59],[106.16,9.54],[106.55,9.93],[109.99,9.61],[110.52,9.13],[117.19,8.99],[119.16,8.33],[120.62,8.65],[123.14,6.75]],[[93.66,-37.21],[89.85,-42.09],[87.55,-41.86],[87.44,-39.46],[83.29,-40.04],[82.81,-42.32],[85.54,-42.63],[85.65,-45.12],[84.47,-45.66],[84.07,-47.41],[84.54,-49.27],[82.25,-52.3],[66.36,-52.56],[66.06,-49.1],[66.55,-47.86],[65.32,-43.87],[65.66,-42.91],[65.09,-42.33],[63.49,-32.89],[65.22,-30.84],[87.32,-32.57],[88.17,-33.15],[88.47,-32.78],[93.5,-33.05],[93.94,-33.38]]],"trees":[[-75.31,-3.63,5.89],[20.98,-117.78,4.53],[-82.13,-10.99,4.97],[-5.24,94.06,4.43],[22.49,-95.03,3.09],[95.53,22.37,2.98],[-12.11,89.96,3.51],[-56.52,-9.48,3.09],[-71.02,-60.2,3.02],[-69.01,3.88,2.99],[-87.38,-35.37,2.97],[31.88,-117.47,4.91],[-65.23,-7.72,2.99],[-7.57,83.51,2.99],[55.9,49.62,3.11],[17.6,45.43,3.01],[94.8,-8.49,3.01],[8.41,44.89,2.95],[-67.36,-56.19,2.92],[25.24,46.4,2.98],[-73.59,-42.02,3.62],[4.3,-85.06,3.01],[-24.71,44.23,2.99],[-83.08,-19.72,2.98],[84.99,-5.7,3.12],[-63.19,4.11,3.02],[-45.67,42.23,3.01],[-32.01,53.67,3.02],[-70.15,-0.94,3.04],[-83.01,-32.08,2.97],[80.52,2.5,2.97],[-64.3,-13.95,2.88],[-13.39,83.28,2.88],[34.45,-85.02,3.02],[63.84,49.34,3.08],[-80.12,-45.68,2.97],[77.62,-2.99,2.94],[-62.87,-25.35,2.99],[-71.57,-16.1,2.97],[-67.33,-28.76,3.05],[87.32,4.85,2.97],[42.54,-95.06,2.97],[-67.23,-21.15,2.92],[-90.46,-29.47,3.05],[-8.73,44.62,2.92],[1.9,56.2,2.91],[-105.98,-30.92,2.94],[-37.37,-84.58,2.95],[4.06,95.58,2.97],[-23.23,20.45,4.05],[-5.78,-119.15,2.95],[-19.92,86.26,2.92],[-11.7,97.14,3.43],[-68.25,-10.06,4.03],[-9.71,88.15,3.06],[-68.9,-24.2,3.26],[-24.03,35.17,4.29],[-66.87,-0.76,3.09],[-64.41,-27.39,2.77],[-113.02,-37.75,2.58],[-53.8,41.44,2.17],[-9.74,84.79,2.44],[-70.92,-31.02,1.27],[-67.53,-5.78,2.28],[97.12,18.66,1.1],[26.22,-119.97,1.59],[-15.31,84.89,2.58],[-70.53,-28.85,1.3],[-61.4,-13.44,3.36],[-64.82,-29.59,1.6],[19.3,47.67,2.99],[-69.23,-57.83,2.71],[-65.52,-16.4,2.45],[-85.75,-30.72,1.94],[19.77,44.14,2.82],[-107.59,-34.72,1.29],[-70.73,1.61,1.22]]};
+const PLAZA_POLY=[[44.09, -7.7], [-1.83, -7.6], [-0.64, 0.87], [14.85, 22.97], [24.28, 17.71], [33.17, 31.93], [27.21, 37.37], [34.92, 44.81], [45.2, 36.37], [46.29, 32.88], [48.43, 0.26], [44.09, -7.7]];
+const GROUND={"u0":-70,"u1":90,"v0":-110,"v1":70};
+const PLEIN={u0:-20,u1:75,v0:-25,v1:60};
+const ZONE=[[58.46, -52.7], [32.37, -51.45], [33.76, -30.21], [-42.71, -31.09], [-41.08, -10.12], [-46.01, -10.6], [-49.18, 10.45], [-39.43, 11.14], [-39.22, 13.91], [-37.32, 13.89], [-36.78, 11.77], [-36.55, 11.57], [-26.6, 11.69], [-26.3, 11.98], [-26.11, 17.56], [-27.56, 19.49], [-27.49, 21.75], [-29.05, 22.25], [-28.08, 22.42], [-27.87, 22.64], [-27.63, 27.31], [-27.92, 27.48], [-35.91, 26.89], [-35.93, 26.47], [-33.08, 23.86], [-34.2, 24.56], [-36.68, 27.24], [-36.77, 28.24], [-38.03, 29.21], [-37.33, 38.26], [-22.25, 38.71], [-22.22, 43.64], [45.19, 48.15], [51.41, 25.8], [61.2, -49.92], [58.09, -50.5]];   // zone van Léon: oranje lijn + rood vlak uit Google Earth (24/11, tot onder en in Le Fresnoy), in u,v (m)
+const ALLOWED=(()=>{ const cells=[], centers=[];
+  for(let u=-52.5;u<=65;u+=2.5) for(let v=-55;v<=52.5;v+=2.5){ if(inPoly(u+1.25,v+1.25,ZONE)) cells.push([u,v]); if(inPoly(u,v,ZONE)) centers.push([u,v]); }
+  return {cells,centers}; })();
+const FRESNOY_FOOT=[[53.7,-82.2],[-22.4,-84.1],[-22.5,-82.9],[-42.6,-83.4],[-44.5,-10.8],[0.9,-9.7],[0.6,0.7],[10.1,0.9],[10.2,-2.0],[15.0,-1.9],[14.9,0.9],[32.9,1.3],[34.0,-30.1],[34.2,-40.6],[34.2,-47.5],[39.4,-47.3],[39.7,-57.3],[43.8,-57.1],[43.2,-47.1],[49.9,-47.2],[50.0,-51.1],[51.0,-51.1],[51.0,-51.9],[54.7,-51.6],[55.1,-76.7],[53.5,-76.7]];   // voetafdruk Le Fresnoy (OSM), u,v — hier wordt het raster niet getekend
+const TEX={"u0":-49.5,"u1":61.5,"v0":-53.0,"v1":48.5};   // bereik van de luchtfoto plein.jpg (u,v in m; bovenste rij = v0)
+const GROUND_POLY=[[54.71,-52.52],[54.7,-51.6],[51.0,-51.9],[51.0,-51.1],[50.0,-51.1],[49.9,-47.2],[43.2,-47.1],[43.49,-51.98],[39.53,-51.79],[39.4,-47.3],[34.2,-47.5],[34.2,-40.6],[34.0,-30.1],[33.37,-12.0],[34.3,-12.0],[34.3,0.3],[32.94,0.3],[32.9,1.3],[14.9,0.9],[14.92,0.3],[10.12,0.3],[10.1,0.9],[0.6,0.7],[0.61,0.3],[-46.0,0.3],[-46.01,-10.6],[-49.18,10.45],[-39.43,11.14],[-39.22,13.91],[-37.32,13.89],[-36.78,11.77],[-36.55,11.57],[-26.6,11.69],[-26.3,11.98],[-26.11,17.56],[-27.56,19.49],[-27.49,21.75],[-29.05,22.25],[-28.08,22.42],[-27.87,22.64],[-27.63,27.31],[-27.92,27.48],[-35.91,26.89],[-35.93,26.47],[-33.08,23.86],[-34.2,24.56],[-36.68,27.24],[-36.77,28.24],[-38.03,29.21],[-37.33,38.26],[-22.25,38.71],[-22.22,43.64],[45.19,48.15],[51.41,25.8],[61.2,-49.92],[58.09,-50.5],[58.46,-52.7]];   // waar de luchtfoto op de grond ligt: zone zonder Le Fresnoy en zonder de strook onder de dakrand
+const RAISE=[[28.76,33.16],[29.44,21.7],[11.56,21.7],[11.56,3.18],[-11.86,3.18],[-11.86,-0.49],[-33.27,-0.49],[-33.27,8.76],[-20.56,8.76],[-21.82,30.17]], RAISE_H=0.9;   // verhoogd vlak (rood, 24/11): +90 cm, quasi rechte hoeken; raster en blokken blijven gemeten vanaf 0 m
+const TREES0=[[41.0, 24.2, 4.1], [44.1, 9.3, 6.0]];
+
+
+const MAX = 10, N_SUPER = 3;
+const BY = Object.fromEntries(BLOCKS.map(b=>[b.id,b]));
+const TYPE_NL = {S:'structure',C:'circulation',V:'void',T:'old/new',O:'open space',E:'expressive'};
+const PLAZA_TREES = [{u:41.0,v:24.2,r:4.1},{u:44.1,v:9.3,r:6.0}];
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toast = t => { const e=$('toast'); e.textContent=t; e.classList.add('show'); clearTimeout(toast.h); toast.h=setTimeout(()=>e.classList.remove('show'),2200); };
+const cid = id => id.split('_').map(s=>s.replace('-','−')).join(' · ');
+
+/* ---------------- state ---------------- */
+const KEY='build-the-plaza-v1';
+const STEP = 1.25;   // verplaatsen per kwart blokbreedte
+function rng(seed){ return () => { seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function shuffled(ids, seed){ const r = rng(seed), a = ids.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+/* volgorde: kleine blokken (k:1) apart of per twee, met 3 tot 5 grote ertussen; nooit meer dan 5 grote na elkaar */
+function deck(ids, seed){
+  const r = rng(seed), big = shuffled(ids.filter(id=>!BY[id].k), seed), small = shuffled(ids.filter(id=>BY[id].k), seed+1);
+  const nL = big.length, nS = small.length;
+  if(!nS || !nL) return big.concat(small);
+  for(let tries=0; tries<200; tries++){
+    const groups = []; let left = nS;
+    while(left>0){ const g = (left>=2 && r()<.2) ? 2 : 1; groups.push(g); left -= g; }
+    const G = groups.length, minL = 3*(G-1), maxL = 5*(G+1);
+    if(nL<minL || nL>maxL) continue;
+    const runs = Array.from({length:G+1}, (_,i)=> (i===0||i===G) ? 0 : 3);
+    let rest = nL - runs.reduce((a,b)=>a+b,0);
+    while(rest>0){ const i = Math.floor(r()*(G+1)); if(runs[i]<5){ runs[i]++; rest--; } }
+    const out = []; let bi = 0, si = 0;
+    for(let i=0;i<=G;i++){ for(let k=0;k<runs[i];k++) out.push(big[bi++]); if(i<G) for(let k=0;k<groups[i];k++) out.push(small[si++]); }
+    return out;
+  }
+  // niet haalbaar (bv. weinig grote over): zo gelijkmatig mogelijk verdelen
+  const out = []; const step = (nL+nS)/nS; let si = 0;
+  for(let i=0, bi=0; i<nL+nS; i++){ if(si<nS && i>=Math.round((si+.5)*step)-1) out.push(small[si++]); else if(bi<nL) out.push(big[bi++]); else out.push(small[si++]); }
+  return out;
+}
+function newDesignId(){ try{ return crypto.randomUUID(); }catch(e){ return 'd'+Date.now().toString(36)+Math.random().toString(36).slice(2,10); } }
+function fresh(){
+  const seed = Math.floor(Math.random()*1e9);
+  return {designId: newDesignId(), order: deck(BLOCKS.map(b=>b.id), seed), pos:0, picks:{}, history:[], layout:null, layoutSeed:seed, titel:'', seen10:false};
+}
+let st = null;
+try { st = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+if(!st || !Array.isArray(st.order) || !st.order.every(id=>BY[id])) st = fresh();
+else if(BLOCKS.some(b=>!st.order.includes(b.id))){   // nieuwe blokken: de rest van de stapel opnieuw schikken
+  const done = st.order.slice(0, st.pos), rest = BLOCKS.map(b=>b.id).filter(id=>!done.includes(id));
+  st.order = done.concat(deck(rest, Math.floor(Math.random()*1e9)));
+}
+if(!st.designId) st.designId = newDesignId();
+const PER_DESIGN = !!window.BHP_PER_DESIGN;   // buiten Claude: elk nieuw ontwerp krijgt een eigen plaats in de galerij
+let myDesigns = []; try{ myDesigns = JSON.parse(localStorage.getItem('btp_my_designs'))||[]; }catch(e){}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e) {} };
+const chosen = () => Object.keys(st.picks).filter(id=>st.picks[id]!=='no' && BY[id]);
+const nLikes = () => chosen().length;
+const superLeft = () => N_SUPER - Object.values(st.picks).filter(p=>p==='super').length;
+const curId = () => st.order[st.pos];
+
+/* ---------------- three: renderer + materials ---------------- */
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const edgeMat = new THREE.LineBasicMaterial({color:0x111418, transparent:true, opacity:.22});
+const matCache = {};
+function fixMat(m){
+  const key = m.name || 'x';
+  if(matCache[key]) return matCache[key];
+  const glass = /GLAZ/.test(key);
+  return matCache[key] = new THREE.MeshStandardMaterial({color:m.color.clone(), roughness:.75, metalness:0, side:THREE.DoubleSide,
+    transparent:glass, opacity:glass?.38:1, depthWrite:!glass, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1});
+}
+function toFloat(src){
+  const geo = new THREE.BufferGeometry();
+  for(const name of ['position','normal']){
+    const a = src.getAttribute(name); if(!a) continue;
+    const n = a.count, arr = new Float32Array(n*3);
+    for(let i=0;i<n;i++){ arr[i*3]=a.getX(i); arr[i*3+1]=a.getY(i); arr[i*3+2]=a.getZ(i); }
+    geo.setAttribute(name, new THREE.BufferAttribute(arr,3));
+  }
+  if(src.index) geo.setIndex(src.index.clone());
+  return geo;
+}
+const templates = {};
+function prepTemplate(node){
+  const g = new THREE.Group(); node.updateMatrixWorld(true);
+  node.traverse(o=>{
+    if(!o.isMesh) return;
+    const geo = toFloat(o.geometry); geo.applyMatrix4(o.matrixWorld);
+    const m = new THREE.Mesh(geo, fixMat(o.material)); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 35), edgeMat));
+  });
+  return g;
+}
+const cubeEdges = (col, op) => new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(5,5,5)), new THREE.LineBasicMaterial({color:col, transparent:true, opacity:op}));
+
+/* card scene */
+const cScene = new THREE.Scene();
+cScene.add(new THREE.HemisphereLight(0xffffff, 0x80858a, 1.9));
+const cSun = new THREE.DirectionalLight(0xffffff, 1.5); cSun.position.set(6,10,4); cScene.add(cSun);
+const cCam = new THREE.PerspectiveCamera(30, 1, .1, 300);
+const cPivot = new THREE.Group(); cScene.add(cPivot); cPivot.add(cubeEdges(0x6b747d,.4));
+let cBlock = null;
+const cControls = new OrbitControls(cCam, renderer.domElement);
+cControls.enableDamping = true; cControls.enablePan = false; cControls.minDistance = 7; cControls.maxDistance = 40;
+cControls.autoRotate = true; cControls.autoRotateSpeed = 1.6;
+cControls.addEventListener('start', ()=> cControls.autoRotate = false);
+function setCardBlock(id){ if(cBlock) cPivot.remove(cBlock); cBlock = templates[id]; if(cBlock) cPivot.add(cBlock); }
+function fitCard(w,h, reset=true){
+  cCam.aspect = w/h; const r = 4.6, fov = THREE.MathUtils.degToRad(cCam.fov);
+  const d = Math.max(r/Math.sin(fov/2), r/Math.sin(Math.atan(Math.tan(fov/2)*cCam.aspect)))*1.02;
+  if(reset){ cCam.position.set(d*.62, d*.48, d*.62); cControls.target.set(0,0,0); cControls.autoRotate = true; }
+  cCam.updateProjectionMatrix(); cControls.update();
+}
+const thumbs = {};
+function renderThumb(id){
+  const s = 220; renderer.setSize(s,s,false); fitCard(1,1);
+  setCardBlock(id); renderer.setClearColor(0x000000,0); renderer.render(cScene,cCam);
+  thumbs[id] = renderer.domElement.toDataURL('image/png');
+}
+
+/* ---------------- loading ---------------- */
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+async function loadModel(url, onProgress){
+  const res = await fetch(url); if(!res.ok) throw new Error(url+' '+res.status);
+  const total = +res.headers.get('content-length') || 0, reader = res.body.getReader(); const parts=[]; let got=0;
+  for(;;){ const {done,value} = await reader.read(); if(done) break; parts.push(value); got+=value.length; onProgress && total && onProgress(got,total); }
+  const buf = await new Blob(parts).arrayBuffer();
+  if(url.endsWith('.glb')) return await loader.parseAsync(buf, '');
+  const txt = new TextDecoder().decode(buf);
+  const bin = Uint8Array.from(atob(txt.trim()), c=>c.charCodeAt(0));
+  return await loader.parseAsync(bin.buffer, '');
+}
+function loadImage(url){ return new Promise((res,rej)=>{ const i = new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; }); }
+let ctxScene = null, osmScene = null, groundTex = null, relief = null, ready = false, platCap = null;
+async function load(){
+  const note = $('loadnote');
+  const gl = await loadModel('models/blocks.glb', (a,b)=> note.textContent = Math.round(a/b*90)+' %');
+  const gk = await loadModel('models/blocks_small.glb').catch(()=>null);
+  for(const b of BLOCKS){ const n = gl.scene.getObjectByName(b.id) || (gk && gk.scene.getObjectByName(b.id)); if(n) templates[b.id] = prepTemplate(n); }
+  note.textContent = 'Preparing previews…'; await new Promise(r=>setTimeout(r,0));
+  { let i = 0; for(const b of BLOCKS){ if(!templates[b.id]) continue; renderThumb(b.id);
+      if(++i % 4 === 0){ note.textContent = 'Preparing previews… '+Math.round(i/BLOCKS.length*100)+' %'; await new Promise(r=>setTimeout(r,0)); } } }
+  ready = true; note.textContent = 'Done';
+  const go = $('go'); go.disabled = false;
+  go.textContent = st.pos>0 || nLikes()>0 ? 'Continue' : 'Start swiping';
+  loadModel('models/le_fresnoy.glb').then(g=>{ ctxScene = g.scene; if(rScene) addContext(); }).catch(()=>{});
+  loadModel('models/surroundings.glb').then(g=>{ osmScene = g.scene; if(rScene) addOsm(); }).catch(()=>{});
+  loadModel('models/figures.glb').then(g=>{ g.scene.traverse(o=>{ if(o.isMesh){ o.material = FIG_MAT; o.castShadow = true; o.receiveShadow = true; } });
+    FIG_LIB = g.scene.children.flatMap(n=> n.isMesh || n.children.length ? [n] : []).filter(n=>/^fig_/.test(n.name));
+    FIG_LIB = FIG_LIB.filter(n=> new THREE.Box3().setFromObject(n).getSize(new THREE.Vector3()).y <= 1.851);   // nooit groter dan 1,85 m
+    FIG_LIB.forEach(n=>{ let r = 0; n.updateMatrixWorld(true); n.traverse(m=>{ if(!m.isMesh) return; const p = m.geometry.attributes.position, w = new THREE.Vector3();
+      for(let i=0;i<p.count;i++){ w.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld); r = Math.max(r, Math.hypot(w.x - n.position.x, w.z - n.position.z)); } }); n.userData.r = r; }); figKey = ''; if(figsOn && view==='result') placeFigures(currentLayout()); }).catch(()=>{});
+  new THREE.TextureLoader().loadAsync('plaza.jpg').then(t=>{ t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+    /* de grond en de bovenkant van het verhoogde vlak hebben uv = (u, -v) in meter → omrekenen naar de foto */
+    const W=TEX.u1-TEX.u0, H=TEX.v1-TEX.v0; t.repeat.set(1/W, 1/H); t.offset.set(-TEX.u0/W, 1+TEX.v0/H);
+    groundTex=t; for(const m of [rGround && rGround.material, platCap]) if(m){ m.map=t; m.needsUpdate=true; } }).catch(()=>{});
+  loadImage('relief.png').then(img=>{ const c=document.createElement('canvas'); c.width=img.width; c.height=img.height; const x=c.getContext('2d'); x.drawImage(img,0,0); relief={w:img.width,h:img.height,d:x.getImageData(0,0,img.width,img.height).data}; if(rGround){ applyRelief(); buildGrid(); } }).catch(()=>{});
+  route();
+}
+
+/* ---------------- swipe ---------------- */
+const stack = $('stack');
+function cardHTML(b){
+  const lvl = parseInt(b.id.split('_')[2]);
+  const on = Math.round(b.v/4);
+  const bar = Array.from({length:25},(_,i)=>`<i class="${i<on?'on':''}"></i>`).join('');
+  const chips = b.el.map(e=>`<span class="chip"><i style="background:${EL_COLOR[e]||'#999'}"></i>${esc(e)}</span>`).join('');
+  return `<div class="viz"><img alt="" src="${thumbs[b.id]||''}"><span class="cube-tag">cube 5 × 5 × 5 m</span><span class="viz-hint">rotate · zoom</span>
+    <span class="stamp yes">YES</span><span class="stamp no">NO</span><span class="stamp super">SUPER</span></div>
+    <div class="info"><span class="grip"></span>
+      <div class="idrow"><span class="cid">${cid(b.id)}</span><span class="lvl">level ${lvl>=0?'+':'−'}${Math.abs(lvl)} · ${b.v}% filled</span></div>
+      <div class="fill"><div class="bar" aria-hidden="true">${bar}</div><span></span></div>
+      ${b.d ? `<div class="desc">${esc(b.d)}</div>` : ''}
+      <div class="chips">${chips}</div>
+    </div>`;
+}
+let cards = [], busy = false;
+function skipChosen(){ while(st.pos<st.order.length && st.picks[curId()] && st.picks[curId()]!=='no' ) st.pos++; }
+/* overzicht van alle blokken na het swipen */
+function renderOverview(){
+  const keep = stack.querySelector('.ov-grid'), top = keep ? keep.scrollTop : 0;
+  const all = [...new Set([...st.order, ...BLOCKS.map(b=>b.id)])];
+  const tiles = all.map(id=>{ const b = BY[id], p = st.picks[id], on = p && p!=='no';
+    return `<button class="ov-t ${on?'on':''} ${p==='super'?'sup':''}" data-id="${esc(id)}" aria-pressed="${!!on}" title="${on?'Click to remove from your selection':'Click to add to your selection'}">
+      <img src="${thumbs[id]||''}" alt=""><span class="ov-c">${cid(id)}</span><span class="ov-d">${esc(b.d||'')}</span>
+      ${on ? `<span class="ov-b">${p==='super'?'★':'✓'}</span>` : ''}</button>`; }).join('');
+  stack.innerHTML = `<div class="ov"><div class="ov-h"><b>You've seen every block</b><span>Scroll through the overview and click a block to add it after all, or click a chosen block to remove it. You have ${nLikes()} of 10.${nLikes()>0?' When you’re done, tap <b style="font:inherit;font-weight:700;color:var(--ink)">Build your plaza →</b> at the bottom.':''}</span>
+    <button class="small" id="ovAgain">swipe the unchosen blocks again</button></div><div class="ov-grid">${tiles}</div></div>`;
+  const g = stack.querySelector('.ov-grid'); g.scrollTop = top;
+  g.querySelectorAll('.ov-t').forEach(t=>t.onclick=()=>{
+    const id = t.dataset.id, p = st.picks[id];
+    if(p && p!=='no'){ trayRemove(id); return; }
+    if(nLikes()>=MAX){ toast('You already have 10 blocks. Remove one from your selection first.'); return; }
+    st.picks[id] = 'yes'; if(!st.history.includes(id)) st.history.push(id); save(); updateMeta(); toast('Block '+cid(id)+' added');
+  });
+  $('ovAgain').onclick = ()=>{ const rest = BLOCKS.map(b=>b.id).filter(id=>!(st.picks[id] && st.picks[id]!=='no')); rest.forEach(id=>{ if(st.picks[id]==='no') delete st.picks[id]; });
+    if(!rest.length){ toast('You have already chosen every block'); return; }
+    st.order = deck(rest, Math.floor(Math.random()*1e9)); st.pos = 0; save(); buildStack(); };
+}
+function buildStack(){
+  skipChosen();
+  stack.innerHTML=''; cards=[];
+  if(st.pos>=st.order.length){ renderOverview(); updateMeta(); return; }
+  const ids = []; for(let k=st.pos; k<st.order.length && ids.length<3; k++){ const id = st.order[k]; if(!(st.picks[id] && st.picks[id]!=='no') || k===st.pos) ids.push(id); }
+  for(let i=ids.length-1;i>=0;i--){ const el = document.createElement('div'); el.className='card'; el.innerHTML = cardHTML(BY[ids[i]]); stack.appendChild(el); cards.unshift(el); }
+  cards.forEach((c,i)=>{ c.style.transform = `translateY(${i*10}px) scale(${1-i*.04})`; c.style.zIndex = 10-i; });
+  const top = cards[0], viz = top.querySelector('.viz');
+  viz.querySelector('img').style.visibility = 'hidden';
+  viz.appendChild(renderer.domElement);
+  setCardBlock(curId());
+  enableControls('card'); resizeCard(true); bindDrag(top); updateMeta();
+}
+function resizeCard(reset){
+  const viz = renderer.domElement.parentElement; if(!viz || view!=='swipe') return;
+  const r = viz.getBoundingClientRect(); if(r.width<2) return;
+  renderer.setSize(r.width, r.height, false); fitCard(r.width, r.height, reset);
+}
+function updateMeta(){
+  $('likes').textContent = nLikes();
+  $('count').textContent = `${Math.min(st.pos+1,st.order.length)} / ${st.order.length}`;
+  $('bar').style.width = (st.pos/st.order.length*100)+'%';
+  const left = superLeft();
+  [...$('stars').children].forEach((s,i)=>s.classList.toggle('used', i>=left));
+  $('bSuper').disabled = left<=0 || st.pos>=st.order.length;
+  $('bYes').disabled = $('bNo').disabled = st.pos>=st.order.length;
+  $('bUndo').disabled = st.history.length===0;
+  { const n = nLikes(), b = $('bDone'), ready = n>=MAX || (n>0 && st.pos>=st.order.length);
+    b.disabled = n===0;
+    $('bDoneK').textContent = n===0 ? 'Next step' : ready ? 'Ready? Next step' : 'Next step';
+    $('bDoneT').textContent = n===0 ? 'Choose a block first' : 'Build your plaza';
+    if(ready && !b.classList.contains('ready')){ b.classList.add('ready'); } else if(!ready) b.classList.remove('ready'); }
+  renderTray();
+  $('app').classList.toggle('done', st.pos>=st.order.length);
+  if(view==='swipe' && st.pos>=st.order.length && stack.querySelector('.ov')) renderOverview();
+}
+function renderTray(){
+  const ids = chosen(), slots = [];
+  for(let i=0;i<MAX;i++){ const id = ids[i];
+    slots.push(id ? `<div class="sl1 ${st.picks[id]==='super'?'sup':''}" data-id="${esc(id)}"><img src="${thumbs[id]||''}" alt="Block ${cid(id)}" title="${esc(cid(id)+' — '+(BY[id].d||''))}"><button class="x" data-rm="${esc(id)}" aria-label="Remove block ${cid(id)}" title="Remove from your selection">×</button><button class="st ${st.picks[id]==='super'?'on':''}" data-st="${esc(id)}" aria-pressed="${st.picks[id]==='super'}" aria-label="Super like for block ${cid(id)}" title="${st.picks[id]==='super'?'Remove super like':'Give super like'}"><i></i></button></div>` : '<div class="sl0"></div>'); }
+  $('tray').innerHTML = slots.join('');
+  $('tray').querySelectorAll('.sl1 img').forEach(img=>{ img.title = cid(img.parentElement.dataset.id)+' · click to view in 3D'; img.onclick=()=>openTrayPop(img.parentElement.dataset.id); });
+  $('tray').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>toggleSuper(b.dataset.st));
+  $('tray').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>trayRemove(b.dataset.rm));
+}
+const narrow = matchMedia('(max-width:759px)');
+function toggleSuper(id){
+  if(st.picks[id]==='super') st.picks[id] = 'yes';
+  else if(superLeft()>0) st.picks[id] = 'super';
+  else { toast('Your 3 super likes are used up. Remove one first.'); return false; }
+  if(st.layout) st.layout.forEach(p=>{ if(p.id===id) p.s = st.picks[id]==='super'?1:0; });
+  save(); updateMeta(); return true;
+}
+function trayRemove(id){
+  delete st.picks[id]; st.history = st.history.filter(h=>h!==id);
+  if(st.layout) st.layout = st.layout.filter(p=>p.id!==id);
+  save(); updateMeta(); toast('Block '+cid(id)+' removed'+(nLikes()<MAX?' — you can pick another one':''));
+}
+/* 3D-voorbeeld van een gekozen blok: eigen kleine renderer, draaien / zoomen / verschuiven */
+let pv = null;
+function pvInit(){
+  if(pv) return pv;
+  const r = new THREE.WebGLRenderer({antialias:true, alpha:true});
+  r.setPixelRatio(Math.min(devicePixelRatio,2)); r.setClearColor(0x000000,0);
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x80858a, 1.9));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(6,10,4); sc.add(sun);
+  const cam = new THREE.PerspectiveCamera(30, 1, .05, 300);
+  const pivot = new THREE.Group(); sc.add(pivot); pivot.add(cubeEdges(0x6b747d,.4));
+  const ctl = new OrbitControls(cam, r.domElement);
+  ctl.enableDamping = true; ctl.minDistance = 2; ctl.maxDistance = 45; ctl.screenSpacePanning = true;
+  ctl.autoRotateSpeed = 1.2; ctl.addEventListener('start', ()=> ctl.autoRotate = false);
+  $('tpView').prepend(r.domElement);
+  pv = {r, sc, cam, ctl, pivot, blk:null, id:null, on:false};
+  addEventListener('resize', ()=>{ if(pv.on) pvFit(false); });
+  return pv;
+}
+function pvFit(reset){
+  const el = $('tpView'), w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
+  pv.r.setSize(w, h, false); pv.cam.aspect = w/h;
+  const r = 4.6, fov = THREE.MathUtils.degToRad(pv.cam.fov);
+  const d = Math.max(r/Math.sin(fov/2), r/Math.sin(Math.atan(Math.tan(fov/2)*pv.cam.aspect)))*1.02;
+  if(reset){ pv.cam.position.set(d*.62, d*.48, d*.62); pv.ctl.target.set(0,0,0); pv.ctl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  pv.cam.updateProjectionMatrix(); pv.ctl.update();
+}
+function pvLoop(){ if(!pv || !pv.on) return; pv.ctl.update(); pv.r.render(pv.sc, pv.cam); requestAnimationFrame(pvLoop); }
+function pvShow(id){
+  if(pv.blk) pv.pivot.remove(pv.blk);
+  pv.blk = templates[id] ? templates[id].clone() : null; if(pv.blk) pv.pivot.add(pv.blk);
+  pv.id = id;
+}
+function closeTrayPop(){ $('trayPop').hidden = true; if(pv) pv.on = false; }
+function openTrayPop(id){
+  const ids = chosen(); if(!ids.includes(id)) id = ids[0];
+  if(!id){ closeTrayPop(); return; }
+  const sup = st.picks[id]==='super', b = BY[id], lvl = parseInt(id.split('_')[2]);
+  $('tpId').textContent = cid(id)+(sup?'  ★':''); $('tpDesc').textContent = b.d||'';
+  $('tpN').textContent = `${ids.indexOf(id)+1} / ${ids.length} · level ${lvl>=0?'+':'−'}${Math.abs(lvl)}`;
+  $('tpChips').innerHTML = b.el.map(e=>`<span class="chip"><i style="background:${EL_COLOR[e]||'#999'}"></i>${esc(e)}</span>`).join('');
+  $('tpSup').textContent = sup ? 'Remove super like' : '★ Super like';
+  $('tpSup').onclick = ()=>{ if(toggleSuper(id)) openTrayPop(id); };
+  $('tpRm').onclick = ()=>{ const rest = chosen().filter(x=>x!==id), nx = rest[Math.min(ids.indexOf(id), rest.length-1)]; trayRemove(id); nx ? openTrayPop(nx) : closeTrayPop(); };
+  $('tpPrev').hidden = $('tpNext').hidden = ids.length<2;
+  $('tpPrev').onclick = ()=> openTrayPop(ids[(ids.indexOf(id)-1+ids.length)%ids.length]);
+  $('tpNext').onclick = ()=> openTrayPop(ids[(ids.indexOf(id)+1)%ids.length]);
+  const wasOpen = !$('trayPop').hidden;
+  $('trayPop').hidden = false;
+  try{ pvInit(); }catch(e){ return; }
+  const same = pv.id===id && wasOpen;
+  if(!same) pvShow(id);
+  pvFit(!same);
+  if(!pv.on){ pv.on = true; requestAnimationFrame(pvLoop); }
+}
+let pendingKind = null;
+function decide(kind){
+  if(view!=='swipe' || st.pos>=st.order.length || busy) return;
+  if(kind==='super' && superLeft()<=0){ toast('Your 3 super likes are used up'); springBack(); return; }
+  if(kind!=='no' && nLikes()>=MAX){ openSwap(kind); springBack(); return; }
+  busy = true;
+  const top = cards[0], id = curId();
+  st.picks[id] = kind; st.history.push(id); st.pos++; save();
+  const dx = kind==='yes'?1:kind==='no'?-1:0, dy = kind==='super'?-1:0;
+  top.querySelector('.stamp.'+kind).style.opacity = 1;
+  const img = top.querySelector('.viz img'); img.src = renderer.domElement.toDataURL('image/png'); img.style.visibility='visible';
+  top.classList.remove('dragging');
+  top.style.transform = `translate(${dx*innerWidth}px, ${dy*innerHeight}px) rotate(${dx*24}deg)`; top.style.opacity = 0;
+  setTimeout(()=>{ busy=false; updateMeta();
+    if(nLikes()>=MAX && !st.seen10){ st.seen10 = true; save(); if(needSuper()) askSuper(); else { toast('You have your 10 blocks. View your plaza, or keep swiping to swap.'); showResult(); } }
+    else buildStack(); }, 260);
+}
+function openSwap(kind){
+  pendingKind = kind; const id = curId();
+  $('swNew').textContent = cid(id);
+  $('swTiles').innerHTML = chosen().map(c=>`<button class="tile" data-id="${esc(c)}"><img src="${thumbs[c]||''}" alt=""><span class="c">${cid(c)}${st.picks[c]==='super'?' · ★':''}</span><span class="d">${esc(BY[c].d||'')}</span></button>`).join('');
+  $('swTiles').querySelectorAll('.tile').forEach(t=>t.onclick=()=>{
+    const out = t.dataset.id; delete st.picks[out]; st.history = st.history.filter(h=>h!==out);
+    if(st.layout) st.layout = st.layout.filter(p=>p.id!==out);
+    $('swap').hidden = true; save(); decide(pendingKind);
+  });
+  $('swap').hidden = false;
+}
+$('swClose').onclick = ()=> $('swap').hidden = true;
+function undo(){
+  if(!st.history.length || busy) return;
+  const id = st.history.pop(); delete st.picks[id];
+  const k = st.order.indexOf(id); if(k>=0) st.pos = Math.min(st.pos, k);
+  if(st.layout) st.layout = st.layout.filter(p=>p.id!==id);
+  save(); buildStack();
+}
+function springBack(){ const t=cards[0]; if(!t) return; t.classList.remove('dragging'); t.style.transform=''; t.querySelectorAll('.stamp').forEach(s=>s.style.opacity=0); }
+function bindDrag(card){
+  const handle = card.querySelector('.info');
+  let sx=0, sy=0, dx=0, dy=0, on=false;
+  handle.onpointerdown = e => { if(busy) return; on=true; sx=e.clientX; sy=e.clientY; dx=dy=0; card.classList.add('dragging'); handle.setPointerCapture(e.pointerId); };
+  handle.onpointermove = e => {
+    if(!on) return; dx=e.clientX-sx; dy=e.clientY-sy;
+    card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx/18}deg)`;
+    const s = k => card.querySelector('.stamp.'+k);
+    s('yes').style.opacity = Math.max(0, Math.min(1, dx/90));
+    s('no').style.opacity = Math.max(0, Math.min(1, -dx/90));
+    s('super').style.opacity = Math.abs(dx)<60 ? Math.max(0, Math.min(1, -dy/110)) : 0;
+  };
+  const end = () => { if(!on) return; on=false;
+    if(dx>100) decide('yes'); else if(dx<-100) decide('no'); else if(dy<-120 && Math.abs(dx)<90) decide('super'); else springBack(); };
+  handle.onpointerup = end; handle.onpointercancel = end;
+}
+$('bYes').onclick = ()=>decide('yes'); $('bNo').onclick = ()=>decide('no'); $('bSuper').onclick = ()=>decide('super');
+$('bUndo').onclick = undo; $('bDone').onclick = ()=>showResult();
+
+/* ---------------- plaza scene ---------------- */
+let rScene=null, rCam=null, rControls=null, rGround=null, pav=null, marks=null;
+function enableControls(which){ cControls.enabled = which==='card'; if(rControls) rControls.enabled = which==='result'; }
+function addContext(){
+  if(!ctxScene || !rScene || rScene.getObjectByName('ctx')) return;
+  const g = ctxScene.clone(); g.name='ctx';
+  const cache = {};
+  g.traverse(o=>{ if(!o.isMesh) return;
+    const nm = o.material.name || '', glass = /GLAZ/.test(nm);
+    o.material = cache[nm] ||= new THREE.MeshLambertMaterial({color:o.material.color.clone(), transparent:true, opacity: glass?.12:.3, depthWrite:false, side:THREE.DoubleSide, flatShading:true});
+    o.renderOrder = -1; });
+  rScene.add(g);
+}
+function inPoly(x,y,poly){ let c=false; for(let i=0,j=poly.length-1;i<poly.length;j=i++){ const [xi,yi]=poly[i],[xj,yj]=poly[j]; if(((yi>y)!=(yj>y)) && (x<(xj-xi)*(y-yi)/(yj-yi)+xi)) c=!c; } return c; }
+function brickTexture(){
+  const c = document.createElement('canvas'); c.width = 256; c.height = 384; const x = c.getContext('2d');
+  x.fillStyle = '#93583f'; x.fillRect(0,0,256,384);
+  for(let row=0; row<384; row+=6){ const off = (row/6)%2 ? 6 : 0;
+    for(let col=-12; col<256; col+=13){ const v = 120+Math.random()*40; x.fillStyle = `rgb(${v+30},${v*0.62},${v*0.45})`; x.fillRect(col+off, row, 12, 5); } }
+  // windows: 2 per 4 m, 2 floors per 6 m
+  x.fillStyle = '#2c3238';
+  for(const fy of [60, 250]) for(const fx of [40, 160]) { x.fillRect(fx, fy, 56, 84); x.fillStyle='#d9d4c8'; x.fillRect(fx-4, fy+84, 64, 6); x.fillStyle='#2c3238'; }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1/4, 1/6);
+  return t;
+}
+/* voorlopig ligt het hele plein en raster in één vlak (geen hoogteverschillen) */
+const FLAT_GROUND = true;
+function hAt(u,v){
+  if(FLAT_GROUND || !relief) return 0;
+  const c = Math.floor((u-PLEIN.u0)/0.5), r = Math.floor((v-PLEIN.v0)/0.5);
+  if(c<0||r<0||c>=relief.w||r>=relief.h) return 0;
+  return relief.d[(r*relief.w+c)*4]/255*0.6;
+}
+function applyRelief(){
+  if(!relief || !rGround || rGround.userData.relief) return;
+  const pos = rGround.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){ const x = pos.getX(i)+rGround.position.x, z = pos.getZ(i)+rGround.position.z; pos.setY(i, hAt(x,z)); }
+  pos.needsUpdate = true; rGround.geometry.computeVertexNormals(); rGround.userData.relief = true;
+}
+function noiseTexture(base, amp, size=256){
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); const img = x.createImageData(size,size);
+  const [r,g,b] = base;
+  for(let i=0;i<size*size;i++){ const n = (Math.random()-.5)*amp; img.data[i*4]=r+n; img.data[i*4+1]=g+n; img.data[i*4+2]=b+n; img.data[i*4+3]=255; }
+  x.putImageData(img,0,0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// box-projected UVs (in metres) so facade and roof textures keep their real scale
+function worldUV(geo){
+  geo = geo.index ? geo.toNonIndexed() : geo;
+  const p = geo.attributes.position, uv = new Float32Array(p.count*2), a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), n=new THREE.Vector3();
+  for(let i=0;i<p.count;i+=3){
+    a.fromBufferAttribute(p,i); b.fromBufferAttribute(p,i+1); c.fromBufferAttribute(p,i+2);
+    n.subVectors(c,b).cross(new THREE.Vector3().subVectors(a,b)).normalize();
+    for(let k=0;k<3;k++){ const q = [a,b,c][k];
+      if(Math.abs(n.y)>.6){ uv[(i+k)*2]=q.x; uv[(i+k)*2+1]=q.z; }
+      else { const tx = -n.z, tz = n.x, l = Math.hypot(tx,tz)||1; uv[(i+k)*2]=(q.x*tx+q.z*tz)/l; uv[(i+k)*2+1]=q.y; } }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv,2)); geo.computeVertexNormals(); return geo;
+}
+function addOsm(){
+  if(!osmScene || !rScene || rScene.getObjectByName('osm')) return;
+  const g = osmScene.clone(); g.name = 'osm';
+  const wall = fadeMaterial(new THREE.MeshStandardMaterial({color:0xb4b4b4, roughness:.95}));
+  const roof = fadeMaterial(new THREE.MeshStandardMaterial({color:0xa6a6a6, roughness:.95}));
+  const flat = (col, lift, op=1) => new THREE.MeshStandardMaterial({color:col, roughness:1, flatShading:true, transparent:op<1, opacity:op, polygonOffset:true, polygonOffsetFactor:-lift, polygonOffsetUnits:-lift*2});
+  const M = {roads_trunk:flat(0x55595e,4), roads_tertiary:flat(0x5c6065,4), roads_residential:flat(0x65696e,4), roads_service:flat(0x73767a,4), roads_pedestrian:flat(0xb8b2a6,3),
+    paths_footway:flat(0xc2bcb0,5), paths_cycleway:flat(0xa86b5c,5), paths_steps:flat(0xa9a398,5), areas_pedestrian:flat(0xcfc9bd,2),
+    water:flat(0x6f9db5,1), vegetation:flat(0x7ea063,1), forest:flat(0x6a8f55,1)};
+  g.traverse(o=>{
+    if(!o.isMesh) return;
+    const nm = o.material.name || '';
+    if(nm==='wall' || nm==='roof'){ o.geometry = worldUV(toFloat(o.geometry).applyMatrix4(o.matrixWorld)); o.position.set(0,0,0); o.rotation.set(0,0,0); o.scale.set(1,1,1); o.material = nm==='wall'?wall:roof; o.castShadow = true; o.receiveShadow = true; splitBuildings(o); }
+    else { o.material = M[nm] || flat(0xbdb7ab,2); o.receiveShadow = true; o.position.y += .04; }
+  });
+  rScene.add(g);
+}
+/* gebouwen in componenten splitsen, zodat het gebouw waar de camera in zit doorzichtig wordt */
+const fadeMeshes = [];
+function splitBuildings(mesh){
+  const geo = mesh.geometry, pos = geo.attributes.position, n = pos.count, nt = n/3;
+  const key = i => Math.round(pos.getX(i)*50)+','+Math.round(pos.getY(i)*50)+','+Math.round(pos.getZ(i)*50);
+  const id = new Map(), par = [];
+  const vid = new Int32Array(n);
+  for(let i=0;i<n;i++){ const k = key(i); let v = id.get(k); if(v===undefined){ v = par.length; par.push(v); id.set(k,v); } vid[i] = v; }
+  const find = a => { while(par[a]!==a){ par[a] = par[par[a]]; a = par[a]; } return a; };
+  for(let t=0;t<nt;t++){ const a = find(vid[3*t]); for(let k=1;k<3;k++){ const b = find(vid[3*t+k]); if(a!==b) par[b] = a; } }
+  const groups = new Map();
+  for(let t=0;t<nt;t++){ const r = find(vid[3*t]); let gr = groups.get(r); if(!gr) groups.set(r, gr = []); gr.push(t); }
+  const names = Object.keys(geo.attributes), out = {}; names.forEach(nm=>out[nm] = new Float32Array(geo.attributes[nm].array.length));
+  const comps = []; let w = 0;
+  for(const tris of groups.values()){
+    const c = {start:w*3, count:tris.length*3, x0:1e9, x1:-1e9, z0:1e9, z1:-1e9, y1:-1e9};
+    for(const t of tris){
+      for(const nm of names){ const A = geo.attributes[nm], sz = A.itemSize; out[nm].set(A.array.subarray(t*3*sz, (t*3+3)*sz), w*3*sz); }
+      for(let k=0;k<3;k++){ const x = pos.getX(3*t+k), y = pos.getY(3*t+k), z = pos.getZ(3*t+k); c.x0=Math.min(c.x0,x); c.x1=Math.max(c.x1,x); c.z0=Math.min(c.z0,z); c.z1=Math.max(c.z1,z); c.y1=Math.max(c.y1,y); }
+      w++;
+    }
+    comps.push(c);
+  }
+  const ng = new THREE.BufferGeometry(); names.forEach(nm=>ng.setAttribute(nm, new THREE.BufferAttribute(out[nm], geo.attributes[nm].itemSize)));
+  ng.setAttribute('fade', new THREE.BufferAttribute(new Float32Array(n), 1));
+  mesh.geometry = ng; fadeMeshes.push({mesh, comps, on:new Set()});
+}
+function fadeMaterial(m){
+  m.onBeforeCompile = sh=>{
+    sh.vertexShader = 'attribute float fade;\nvarying float vFade;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFade = fade;');
+    sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if(vFade>0.5){ vec2 q = floor(gl_FragCoord.xy); if(mod(q.x + 2.0*q.y, 4.0) > 0.5) discard; }');
+  };
+  return m;
+}
+function updateFade(){
+  if(!fadeMeshes.length || !rCam) return;
+  const p = rCam.position, M = 1.2;
+  for(const f of fadeMeshes){
+    const now = new Set();
+    f.comps.forEach((c,i)=>{ if(p.x>c.x0-M && p.x<c.x1+M && p.z>c.z0-M && p.z<c.z1+M && p.y<c.y1+M) now.add(i); });
+    if(now.size===f.on.size && [...now].every(i=>f.on.has(i))) continue;
+    const a = f.mesh.geometry.attributes.fade;
+    f.on.forEach(i=>{ const c = f.comps[i]; a.array.fill(0, c.start, c.start+c.count); });
+    now.forEach(i=>{ const c = f.comps[i]; a.array.fill(1, c.start, c.start+c.count); });
+    a.needsUpdate = true; f.on = now;
+  }
+}
+let gridLines = null;
+function buildGrid(){
+  if(!rScene) return;
+  if(gridLines) rScene.remove(gridLines);
+  const pts = [], S = 2.5;
+  for(const [u,v] of ALLOWED.cells){
+    if(inPoly(u+1.25,v+1.25,FRESNOY_FOOT)) continue;   // onder het gebouw: wel plaatsen, geen lijnen
+    const yc = (inPoly(u+1.25,v+1.25,RAISE) ? RAISE_H : 0) + .07, y = c => yc, P = [[u,v],[u+S,v],[u+S,v+S],[u,v+S]];
+    for(let i=0;i<4;i++){ const a=P[i], b=P[(i+1)%4]; pts.push(a[0],y(a),a[1], b[0],y(b),b[1]); }
+  }
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pts,3));
+  gridLines = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({color:0x8d9399, transparent:true, opacity:.32, depthWrite:false}));
+  rScene.add(gridLines);
+}
+
+function initPlaza(){
+  rScene = new THREE.Scene();
+  rScene.add(new THREE.HemisphereLight(0xf4f6f8, 0x7d858c, 1.35));
+  const sun = new THREE.DirectionalLight(0xfff6e8, 2.4); sun.position.set(-40, 75, 55); sun.target.position.set(28,0,12);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048,2048);
+  Object.assign(sun.shadow.camera, {left:-90,right:90,top:90,bottom:-90,near:10,far:280}); sun.shadow.bias=-0.0004;
+  rScene.add(sun, sun.target);
+  // base ground (pavement) and the plaza with its photos and relief
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(900,900), new THREE.MeshStandardMaterial({map:(()=>{const t=noiseTexture([200,195,186],14); t.repeat.set(300,300); return t;})(), roughness:1}));
+  base.rotation.x = -Math.PI/2; base.position.set(26,-0.02,16); base.receiveShadow = true; base.userData.envOnly = true; rScene.add(base);
+  // de luchtfoto, enkel op het plein rond Le Fresnoy (vorm = GROUND_POLY)
+  const shapeOf = poly => new THREE.Shape(poly.map(([u,v])=>new THREE.Vector2(u,-v)));
+  const geo = new THREE.ShapeGeometry(shapeOf(GROUND_POLY)); geo.rotateX(-Math.PI/2);
+  rGround = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:0xffffff, map:groundTex, roughness:1, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4}));
+  rGround.position.y = .05; rGround.receiveShadow = true; rGround.userData.relief = true;
+  rScene.add(rGround);
+  // verhoogd vlak: 90 cm, bovenop dezelfde luchtfoto, donkere opstaande rand
+  { const pg = new THREE.ExtrudeGeometry(shapeOf(RAISE), {depth:RAISE_H, bevelEnabled:false}); pg.rotateX(-Math.PI/2);
+    platCap = new THREE.MeshStandardMaterial({color:0xffffff, map:groundTex, roughness:1});
+    const plat = new THREE.Mesh(pg, [platCap, new THREE.MeshStandardMaterial({color:0x77716a, roughness:1})]);
+    plat.receiveShadow = true; plat.castShadow = true; plat.userData.envOnly = true; rScene.add(plat);
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(pg, 30), new THREE.LineBasicMaterial({color:0x4f4b45}));
+    edge.position.y = .005; edge.userData.envOnly = true; rScene.add(edge); }
+  // trees: transparent crowns, like on a map
+  const crownMat = new THREE.MeshStandardMaterial({color:0x6f9f5e,roughness:1,flatShading:true,transparent:true,opacity:.42,depthWrite:false});
+  const trunkMat = new THREE.MeshStandardMaterial({color:0x6b5a4a,roughness:1});
+  const crownGeo = new THREE.IcosahedronGeometry(1,1), trunkGeo = new THREE.CylinderGeometry(.18,.24,1,7);
+  for(const [u,v,rr] of ENV.trees.concat(TREES0)){
+    const r = Math.min(Math.max(rr,2), 7);
+    const cr = new THREE.Mesh(crownGeo, crownMat); cr.scale.set(r, r*.85, r); cr.position.set(u, 3.2 + r*.85, v); cr.userData.envOnly = true; rScene.add(cr);
+    const tr = new THREE.Mesh(trunkGeo, trunkMat); tr.scale.set(1, 3.4, 1); tr.position.set(u, 1.7, v); tr.castShadow = true; tr.userData.envOnly = true; rScene.add(tr);
+  }
+  buildGrid();
+  rCam = new THREE.PerspectiveCamera(38, 1, .3, 1500);
+  rControls = new OrbitControls(rCam, renderer.domElement);
+  rControls.enableDamping = true; rControls.maxPolarAngle = Math.PI*.495; rControls.minDistance = 4; rControls.maxDistance = 320;
+  rControls.addEventListener('start', ()=> rControls.autoRotate = false);
+  addContext(); addOsm();
+  renderer.domElement.addEventListener('pointerdown', onPick0); renderer.domElement.addEventListener('pointerup', onPick1);
+}
+
+/* layout: placements {id, u, v, h (onderkant in m, per 0,25), a (draaiing in graden), c (schaal), m (spiegel), s (super)} — u,v = middelpunt in meter.
+   Oudere ontwerpen gebruiken k (hoogte in blokken) en r (kwartdraai); die worden hieronder omgezet. */
+const ALLOWED_SET = new Set(ALLOWED.centers.map(([u,v])=>u.toFixed(1)+','+v.toFixed(1)));
+const H_MIN = -5, H_MAX = 20, C_MIN = 0.5, C_MAX = 3;
+const hOf = p => typeof p.h==='number' ? p.h : 5*(p.k||0);
+const aOf = p => typeof p.a==='number' ? p.a : 90*(p.r||0);
+const cOf = p => typeof p.c==='number' ? p.c : 1;
+const overlap = (a,b) => Math.abs(a.u-b.u)<4.99 && Math.abs(a.v-b.v)<4.99 && Math.abs(hOf(a)-hOf(b))<4.99;
+const onPlaza = (u,v) => inPoly(u,v,ZONE);
+/* ---- automatisch samenstellen ----
+   Elke schikking vertrekt van een andere plek op de site (ingang, luifel, dakrand, verhoogd plein, bushalte, hoek, groenstrook, binnen in Le Fresnoy …)
+   en zoekt relaties met wat er staat: de dakrand, de rand van het verhoogde vlak, de voetafdruk van het gebouw, buurgebouwen en bomen.
+   Blokken worden zo neergezet dat hun onderste deel de grond (of het verhoogde vlak) raakt, of op een ander blok rust: zo weinig mogelijk zwevende stukken. */
+const ZEXT={"-82_-06_-1":[2.02,4.5],"-81_-02_+1":[0.0,4.61],"-81_+05_-1":[1.47,5.0],"-81_+00_-1":[0.76,5.0],"-80_-03_+2":[0.0,4.7],"-80_-03_+0":[0.0,5.0],"-79_-03_-1":[1.32,5.0],"-79_-02_+0":[0.0,5.0],"-78_-07_+0":[-0.0,1.97],"-77_-06_+0":[0.0,5.0],"-76_+07_-1":[1.78,5.0],"-76_+06_-1":[1.94,3.52],"-73_+07_+1":[0.0,5.0],"-73_+03_+1":[0.05,2.63],"-72_-07_-1":[1.01,5.0],"-72_-07_+0":[-0.0,5.0],"-72_-06_+0":[0.0,5.0],"-71_-09_+2":[2.79,3.92],"-71_-07_+0":[0.0,5.0],"-70_-12_-1":[1.15,5.0],"-70_-03_+1":[0.0,2.39],"-70_-01_+1":[0.0,5.0],"-70_+08_+0":[0.0,5.0],"-70_+07_-1":[1.26,5.0],"-70_+06_+1":[0.0,5.0],"-70_+03_+1":[0.0,2.31],"-70_+02_+0":[0.0,5.0],"-69_-10_+0":[0.83,4.99],"-69_-02_-1":[1.25,5.0],"-69_+03_+0":[0.0,5.0],"-69_+02_+1":[0.0,5.0],"-69_+02_+0":[0.0,5.0],"-69_+00_-1":[1.21,5.0],"-68_-04_+1":[0.0,5.0],"-68_-03_+2":[1.6,5.0],"-68_+05_+3":[-0.0,0.6],"-68_+00_-1":[1.21,5.0],"-67_+01_+0":[0.0,5.0],"-67_+00_-1":[1.21,5.0],"-66_+00_-1":[1.23,5.0],"-66_+00_+0":[0.0,5.0],"-65_+05_-1":[1.23,5.0],"-64_+04_+0":[2.15,3.41],"-63_+01_+0":[0.0,5.0],"-62_+08_+0":[0.0,5.0],"-62_+07_-1":[1.51,5.0],"-62_+02_+0":[0.0,5.0],"-62_+01_-1":[1.23,5.0],"-62_+01_+0":[0.0,5.0],"-61_+06_+0":[0.0,5.0],"-81_-06_+1":[0.0,0.96],"-81_-04_+1":[0.0,1.44],"-81_+07_+1":[0.0,0.64],"-80_-08_-1":[1.08,4.69],"-72_-09_+1":[0.0,2.67],"-72_-08_+1":[0.0,2.67],"-69_-08_+1":[0.0,0.38],"-65_-06_+1":[4.14,5.0],"-63_-04_+2":[4.24,5.0]};   // per blok: onderkant en bovenkant van het fragment binnen de kubus (m, 0..5)
+const z0Of = id => (ZEXT[id]||[0,5])[0], z1Of = id => (ZEXT[id]||[0,5])[1];
+const groundAt = (u,v) => inPoly(u,v,RAISE) ? RAISE_H : 0;
+const ANCHORS = [[27,3],[16,18],[-18,3],[-10,-6],[5,-14],[45,-38],[44,25],[36,34],[-42,2],[-5,27],[-27,10],[5,14],[25,28],[11,33],[30,12],[-20,20]];   // ingang, luifel, dakrand, onder het dak, in het gebouw, zijstraat, bushalte, hoek, zuidwest, groenstrook, randen van het verhoogde vlak …
+function distSeg(px,py,ax,ay,bx,by){ const dx=bx-ax, dy=by-ay, t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy||1))); return Math.hypot(px-ax-t*dx, py-ay-t*dy); }
+function distPoly(u,v,poly){ let d=1e9; for(let i=0,j=poly.length-1;i<poly.length;j=i++) d=Math.min(d, distSeg(u,v,poly[j][0],poly[j][1],poly[i][0],poly[i][1])); return d; }
+const REL = new Map();   // relatie-score per rasterpunt (negatief = interessante plek)
+function relationAt(u,v){
+  const k = u+','+v; if(REL.has(k)) return REL.get(k);
+  let s = 0;
+  if(u>-45 && u<35 && v>-4 && v<4) s -= 1.1;                       // langs de dakrand / onder de luifel
+  if(distPoly(u,v,RAISE) < 2.6) s -= 1.0;                          // tegen de rand van het verhoogde vlak
+  if(distPoly(u,v,FRESNOY_FOOT) < 3) s -= .7;                      // tegen of in de gevel van Le Fresnoy
+  if(ENV.buildings.some(b=>b.length>2 && distPoly(u,v,b) < 3.5)) s -= .5;   // tegen een buurgebouw
+  if(ENV.trees.concat(TREES0).some(([tu,tv])=>Math.hypot(u-tu,v-tv) < 6)) s -= .4;  // bij een boom
+  REL.set(k,s); return s;
+}
+function heartOf(r){
+  let a = r()<.2 ? ALLOWED.centers[Math.floor(r()*ALLOWED.centers.length)] : ANCHORS[Math.floor(r()*ANCHORS.length)];
+  const h = {u:a[0]+(r()-.5)*6, v:a[1]+(r()-.5)*6, mode: r()<.5 ? 'cluster' : (r()<.5 ? 'lineU' : 'lineV')};
+  return h;
+}
+/* hoeveel van het paviljoen staat binnen Le Fresnoy (grondvlak, gewogen per blokgrootte): nooit meer dan de helft */
+const IN_MAX = .5, DEEP_MSG = 'At least half of the pavilion has to stay on the square, outside Le Fresnoy';
+const IN_CACHE = new Map();
+function blockInside(p){
+  const c = cOf(p), a = aOf(p), key = p.u+','+p.v+','+a+','+c;
+  if(IN_CACHE.has(key)) return IN_CACHE.get(key);
+  const t = a*Math.PI/180, cs = Math.cos(t), sn = Math.sin(t); let k = 0;
+  for(let i=0;i<5;i++) for(let j=0;j<5;j++){ const x = (i-2)*c, y = (j-2)*c; if(inPoly(p.u+x*cs+y*sn, p.v-x*sn+y*cs, FRESNOY_FOOT)) k++; }
+  if(IN_CACHE.size>20000) IN_CACHE.clear();
+  IN_CACHE.set(key, k/25); return k/25;
+}
+function insideShare(lay){ let a=0, w=0; for(const p of lay){ const q = cOf(p)**2; w += q; a += q*blockInside(p); } return w ? a/w : 0; }
+const tooDeep = (before, after) => after > IN_MAX + 1e-6 && after > before + 1e-6;
+let AUTO_W = 0;   // totaal gewicht van het paviljoen dat automatisch geschikt wordt
+const vOverlap = (a0,a1,b0,b1) => Math.min(a1,b1)-Math.max(a0,b0) > .3;
+function autoPlace(lay, id, isSuper, r, heart){
+  let best=null, bs=1e9; const z0 = z0Of(id), z1 = z1Of(id);
+  const dist = (u,v) => heart.mode==='lineU' ? Math.abs(v-heart.v)*1.6 + Math.abs(u-heart.u)*.25
+                     : heart.mode==='lineV' ? Math.abs(u-heart.u)*1.6 + Math.abs(v-heart.v)*.25
+                     : Math.hypot(u-heart.u, v-heart.v);
+  const inNow = lay.reduce((t,q)=>t+cOf(q)**2*blockInside(q), 0);
+  for(const [u,v] of ALLOWED.centers){
+    const d = dist(u,v); if(d > 40) continue;
+    if(AUTO_W && inNow + blockInside({u,v,a:0,c:1}) > IN_MAX*AUTO_W + 1e-6) continue;   // niet meer dan de helft in het gebouw
+    // mogelijke hoogtes: op de grond, of op een blok dat er al staat (bovenkant fragment = onderkant nieuw fragment)
+    const hs = [[groundAt(u,v)-z0, 0]];
+    for(const q of lay) if(Math.abs(q.u-u)<2.6 && Math.abs(q.v-v)<2.6) hs.push([hOf(q)+z1Of(q.id)*cOf(q)-z0, 1]);
+    for(const [h,stack] of hs){
+      if(h < H_MIN || h > H_MAX) continue;
+      const bot = h+z0, top = h+z1;
+      if(lay.some(q=>Math.abs(q.u-u)<4.99 && Math.abs(q.v-v)<4.99 && vOverlap(bot,top,hOf(q)+z0Of(q.id)*cOf(q),hOf(q)+z1Of(q.id)*cOf(q)))) continue;
+      const touch = lay.length ? Math.min(...lay.map(q=>Math.max(Math.abs(q.u-u),Math.abs(q.v-v)))) : 5;   // aansluiten bij de rest
+      const sc = d/4 + relationAt(u,v) + (stack ? (isSuper ? .6 : 1.6) : 0) + (touch>7.5 ? 1.5 : 0) + r()*1.3;
+      if(sc<bs){ bs=sc; best={u,v,h:Math.round(h*100)/100}; }
+    }
+  }
+  if(!best) return false;
+  lay.push({id, u:best.u, v:best.v, h:best.h, a:90*Math.floor(r()*4), c:1, m:r()<.3?1:0, s:isSuper?1:0});
+  return true;
+}
+function compose(){
+  const r = rng(st.layoutSeed), heart = heartOf(r), lay = [];
+  const ids = chosen(); AUTO_W = ids.length;
+  ids.filter(id=>st.picks[id]==='super').forEach(id=>autoPlace(lay, id, true, r, heart));
+  ids.filter(id=>st.picks[id]!=='super').sort((a,b)=>BY[b].v-BY[a].v).forEach(id=>autoPlace(lay, id, false, r, heart));
+  AUTO_W = 0;
+  return lay;
+}
+function syncLayout(){
+  const ids = chosen();
+  if(!st.layout){ st.layout = compose(); save(); return; }
+  st.layout = st.layout.filter(p=>ids.includes(p.id) && typeof p.u==='number' && onPlaza(p.u,p.v));
+  st.layout.forEach(p=>{ p.h = Math.min(H_MAX, Math.max(H_MIN, hOf(p))); p.a = ((Math.round(aOf(p)/5)*5%360)+360)%360; p.c = cOf(p); delete p.k; delete p.r; });
+  const r = rng(st.layoutSeed + st.layout.length*7), heart = heartOf(rng(st.layoutSeed));
+  AUTO_W = st.layout.reduce((t,p)=>t+cOf(p)**2, 0) + ids.filter(id=>!st.layout.some(p=>p.id===id)).length;
+  for(const id of ids) if(!st.layout.some(p=>p.id===id)) autoPlace(st.layout, id, st.picks[id]==='super', r, heart);
+  AUTO_W = 0;
+  st.layout.forEach(p=>p.s = st.picks[p.id]==='super'?1:0);
+  save();
+}
+const hiddenIds = new Set();
+const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+function toggleHide(id){ hiddenIds.has(id) ? hiddenIds.delete(id) : hiddenIds.add(id); rebuild(); }
+function buildGroup(layout, useHidden=false){
+  const g = new THREE.Group(), superCol = new THREE.Color(css('--super')||'#c98f0c').getHex();
+  layout.forEach((p,idx)=>{
+    const t = templates[p.id]; if(!t || typeof p.u!=='number') return;
+    const holder = new THREE.Group(), m = t.clone(), c = cOf(p);
+    if(p.m) m.scale.x = -1;
+    const hid = useHidden && hiddenIds.has(p.id);
+    if(!hid) holder.add(m);
+    holder.add(p.s ? cubeEdges(superCol, hid?.35:.95) : cubeEdges(0x6b747d, hid?.35:.2));
+    holder.rotation.y = aOf(p)*Math.PI/180; holder.scale.setScalar(c);
+    holder.position.set(p.u, hOf(p)+2.5*c, p.v); holder.userData.idx = idx;
+    g.add(holder);
+  });
+  return g;
+}
+const markMat = {};
+function buildMarks(layout){
+  const g = new THREE.Group(), col = new THREE.Color(css('--mark')||'#e0457b');
+  markMat.fill ||= new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.14, depthWrite:false});
+  markMat.piece ||= new THREE.MeshLambertMaterial({color:col, transparent:true, opacity:.85, side:THREE.DoubleSide});
+  const lineM = new THREE.LineBasicMaterial({color:col, transparent:true, opacity:.75});
+  const box = new THREE.BoxGeometry(5,5,5);
+  for(const p of layout){
+    const o = INSITU[p.id]; if(!o || typeof p.u!=='number') continue;
+    const at = new THREE.Vector3(o[0],o[1],o[2]);
+    const b = new THREE.Mesh(box, markMat.fill); b.position.copy(at); b.renderOrder = 2; g.add(b);
+    const e = cubeEdges(col.getHex(), .95); e.position.copy(at); g.add(e);
+    const t = templates[p.id];
+    if(t){ const piece = new THREE.Group(); t.children.forEach(ch=>{ if(ch.isMesh){ const mm = new THREE.Mesh(ch.geometry, markMat.piece); piece.add(mm); } }); piece.position.copy(at); g.add(piece); }
+    const z = new THREE.Vector3(p.u, hOf(p)+2.5*cOf(p), p.v);
+    const mid = at.clone().lerp(z,.5); mid.y = Math.max(at.y,z.y) + 14 + at.distanceTo(z)*.12;
+    g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.QuadraticBezierCurve3(at, mid, z).getPoints(40)), lineM));
+  }
+  return g;
+}
+
+/* ---------------- result / editor ---------------- */
+let view = 'swipe', mode = 'edit', viewing = null, sel = -1, justSaved = false;
+function currentLayout(){ return mode==='edit' ? st.layout : viewing.blokken; }
+/* ---- schaalfiguren: een paar mensen (1,65 tot 1,85 m) op vloeren en trappen in het paviljoen ----
+   Zoekt horizontale vlakken met minstens 1,9 m vrije hoogte erboven, op de grond onder of tussen de blokken
+   of op verdiepingen in de blokken, en kiest er enkele die ver genoeg uit elkaar liggen. Altijd dezelfde plek voor dezelfde schikking. */
+let figsOn = false; try{ figsOn = localStorage.getItem('btp_figs')==='1'; }catch(e){}
+let figs = null, figKey = '', figSpots = [], figVar = 0;
+const FIG_N = 3;
+function figVarUpd(){ ['figVar','figVar2'].forEach(id=>{ const e = $(id); if(!e) return; e.hidden = !figsOn; e.querySelector('.fvN').textContent = `${figVar+1} / ${FIG_N}`; }); }
+function setFigVar(k){ figVar = (k + FIG_N) % FIG_N; figVarUpd(); placeFigures(currentLayoutSafe()); }
+const FIG_MAT = new THREE.MeshStandardMaterial({color:0xd4d7d3, roughness:.85, metalness:0, flatShading:true});
+let FIG_LIB = [];   // figuren uit Human_Figures_Abstract (models/figures.glb)
+function makeFigure(h, pose){
+  const g = new THREE.Group(), k = h/1.8;
+  const cap = (r, len, x, y, z, rx=0, rz=0) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r*k, len*k, 3, 8), FIG_MAT); m.position.set(x*k, y*k, z*k); m.rotation.set(rx, 0, rz); g.add(m); return m; };
+  const sw = pose==='walk' ? .32 : 0;
+  cap(.075, .72, -.1, .47, 0, sw); cap(.075, .72, .1, .47, 0, -sw);           // benen
+  cap(.17, .4, 0, 1.17, 0);                                                    // romp
+  cap(.052, .52, -.25, 1.12, 0, -sw*.8, .1); cap(.052, .52, .25, 1.12, 0, sw*.8, -.1);   // armen
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.11*k, 12, 10), FIG_MAT); head.position.y = 1.67*k; g.add(head);
+  g.traverse(o=>{ if(o.isMesh){ o.castShadow = true; o.userData.fig = 1; } });
+  return g;
+}
+function findFigureSpots(group, lay){
+  group.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0,-1,0), up = new THREE.Vector3(0,1,0), v = new THREE.Vector3(), nrm = new THREE.Vector3();
+  const boxes = [], meshes = [];
+  group.children.forEach((hd,i)=>{ const ms = []; hd.traverse(o=>{ if(o.isMesh) ms.push(o); }); meshes.push(ms); boxes.push(new THREE.Box3().setFromObject(hd)); });
+  const top = Math.max(...boxes.map(b=>b.max.y)) + 2;
+  const near = (x,z,mg=.1) => meshes.filter((m,i)=> m.length && x>=boxes[i].min.x-mg && x<=boxes[i].max.x+mg && z>=boxes[i].min.z-mg && z<=boxes[i].max.z+mg).flat();
+  const floorsAt = (x,z) => {
+    const ms = near(x,z); ray.set(v.set(x, top, z), down); ray.far = top + 10;
+    const hits = ms.length ? ray.intersectObjects(ms, false) : [];
+    const out = []; let ceil = Infinity; const gl = groundAt(x,z);
+    for(const h of hits){
+      nrm.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+      if(Math.abs(nrm.y) > .8 && nrm.y < 0 && h.object.matrixWorld.determinant() < 0) nrm.y = -nrm.y;   // gespiegelde blokken
+      if(Math.abs(nrm.y) > .85 && ceil - h.point.y >= 1.9 && h.point.y >= gl - .03) out.push(h.point.y);   // niet onder het maaiveld
+      if(h.point.y > gl - .03) ceil = Math.min(ceil, h.point.y);   // wat onder de grond zit, telt niet als plafond
+    }
+    const g0 = groundAt(x,z);
+    if(ceil - g0 >= 1.9 && !hits.some(h=>h.point.y < g0+.05 && h.point.y > g0-.03)) out.push(g0);   // op de grond of op het verhoogde vlak   // grond onder of tussen de blokken
+    return out;
+  };
+  const spots = [];
+  group.children.forEach((hd,i)=>{
+    if(!meshes[i].length) return;
+    for(let a=-2;a<=2;a++) for(let b=-2;b<=2;b++){
+      v.set(a*1.05, 0, b*1.05); hd.localToWorld(v); const x = v.x, z = v.z;
+      if(inPoly(x,z,FRESNOY_FOOT) || !onPlaza(x,z)) continue;
+      for(const y of floorsAt(x,z)) spots.push({x, y, z, up: y - groundAt(x,z) > .6});
+    }
+  });
+  // de figuur moet volledig op het vlak staan: vier steekproeven rondom op dezelfde hoogte (pas nagaan bij het kiezen)
+  const sup = new Map();
+  spots.supported = q => { const k = q.x+','+q.y+','+q.z; if(!sup.has(k)) sup.set(k, [[.28,0],[-.28,0],[0,.28],[0,-.28]].every(([dx,dz])=> floorsAt(q.x+dx, q.z+dz).some(y2=>Math.abs(y2-q.y)<.12))); return sup.get(k); };
+  /* vrije straal rond de figuur (0 = geen plaats): horizontaal naar muren kijken op enkele hoogtes,
+     en verticaal in twee ringen rond de figuur zoeken naar kolommen, leuningen, trappen of balken tussen vloer en 1,95 m */
+  const clr = new Map(), o = new THREE.Vector3(), d = new THREE.Vector3(), RMAX = .9, HEAD = 1.95;
+  spots.clearance = q => {
+    const k = q.x+','+q.y+','+q.z; if(clr.has(k)) return clr.get(k);
+    const ms = near(q.x, q.z, RMAX+.1); let c = RMAX;
+    if(ms.length){
+      for(const h of [.18,.65,1.15,1.65]) for(let i=0;i<16;i++){
+        const t = i/16*Math.PI*2; ray.set(o.set(q.x, q.y+h, q.z), d.set(Math.cos(t), 0, Math.sin(t))); ray.far = c;
+        const hit = ray.intersectObjects(ms, false)[0]; if(hit) c = Math.min(c, hit.distance);
+      }
+      for(const rr of [0, .2, .38, .55]) for(let i=0;i<(rr?8:1) && c>rr*.9;i++){
+        const t = (i+.5)/8*Math.PI*2; ray.set(o.set(q.x+rr*Math.cos(t), q.y+HEAD, q.z+rr*Math.sin(t)), down); ray.far = HEAD-.06;
+        if(ray.intersectObjects(ms, false).length) c = Math.min(c, rr*.9);
+      }
+    }
+    // fijne controle (enkel voor plekken die de grove test doorstaan): 8 hoogtes × 32 richtingen
+    if(c >= .22 && ms.length) for(const h of [.06,.3,.55,.8,1.05,1.3,1.55,1.8]) for(let i=0;i<32;i++){
+      const t = (i+.25)/32*Math.PI*2; ray.set(o.set(q.x, q.y+h, q.z), d.set(Math.cos(t), 0, Math.sin(t))); ray.far = c;
+      const hit = ray.intersectObjects(ms, false)[0]; if(hit) c = Math.min(c, hit.distance);
+    }
+    if(c < .22) c = 0;
+    clr.set(k, c); return c;
+  };
+  return spots;
+}
+function placeFigures(lay){
+  if(figs){ rScene.remove(figs); figs = null; }
+  if(!figsOn || !pav || !lay.length) return;
+  const key = JSON.stringify(lay.map(p=>[p.id,p.u,p.v,hOf(p),aOf(p),cOf(p),p.m?1:0])) + [...hiddenIds].join();
+  if(key!==figKey){ figKey = key; figSpots = findFigureSpots(pav, lay); }
+  let seed = 0; for(let i=0;i<key.length;i++) seed = (seed*31 + key.charCodeAt(i))|0;
+  seed = (seed + figVar*104729)|0;   // drie verschillende plaatsingen per schikking
+  const r = rng(seed), pool = figSpots.map(p=>({...p, k:r()})).sort((a,b)=>a.k-b.k);
+  const n = Math.min(6, Math.max(3, Math.round(lay.length*.6))), pick = [];
+  const far = q => pick.every(p=>Math.hypot(p.x-q.x, p.z-q.z) > 2.4 || Math.abs(p.y-q.y) > 2.2);
+  const minR = FIG_LIB.length ? Math.min(...FIG_LIB.map(f=>f.userData.r||.3)) : .3;
+  const fits = q => { if(!figSpots.supported(q)) return false; q.c = figSpots.clearance(q); return q.c >= minR + .05; };
+  let tries = 0;
+  for(const q of pool.filter(q=>q.up)) if(pick.length < Math.ceil(n/2) && tries++ < 80 && far(q) && fits(q)) pick.push(q);   // eerst op verdiepingen
+  for(const q of pool) if(pick.length < n && tries++ < 160 && far(q) && fits(q)) pick.push(q);
+  figs = new THREE.Group();
+  const kinds = [[1.82,'stand'],[1.68,'walk'],[1.75,'stand'],[1.65,'stand'],[1.85,'walk'],[1.72,'stand']];
+  const lib = FIG_LIB.slice(); for(let i=lib.length-1;i>0;i--){ const j = Math.floor(r()*(i+1)); [lib[i],lib[j]] = [lib[j],lib[i]]; }
+  pick.forEach((q,i)=>{
+    let f;
+    if(lib.length){ const k = lib.findIndex(m=>(m.userData.r||.3) <= q.c - .05); if(k<0) return; f = lib.splice(k,1)[0].clone(); if(!lib.length) lib.push(...FIG_LIB); f.position.set(0,0,0); f.rotation.set(0,0,0); f.scale.set(1,1,1); const w = new THREE.Group(); w.add(f); f = w; }
+    else { const [h,pose] = kinds[i%kinds.length]; f = makeFigure(h, pose); }
+    f.position.set(q.x, q.y, q.z); f.rotation.y = r()*Math.PI*2; figs.add(f); });
+  rScene.add(figs);
+  if(!pick.length) toast('No spot with enough headroom for a person in this pavilion');
+}
+function setFigs(on){
+  figsOn = on; try{ localStorage.setItem('btp_figs', on?'1':'0'); }catch(e){}
+  ['bFig','bFig2'].forEach(id=>{ const b = $(id); if(b) b.setAttribute('aria-pressed', on); }); figVarUpd();
+  placeFigures(currentLayoutSafe());
+}
+const currentLayoutSafe = () => { try{ return (view==='result' ? currentLayout() : []) || []; }catch(e){ return []; } };
+$('bFig').onclick = ()=> setFigs(!figsOn);
+$('bFig2').onclick = ()=> setFigs(!figsOn);
+['bFig','bFig2'].forEach(id=> $(id).setAttribute('aria-pressed', figsOn));
+['figVar','figVar2'].forEach(id=>{ $(id).querySelector('.fvP').onclick = ()=> setFigVar(figVar-1); $(id).querySelector('.fvX').onclick = ()=> setFigVar(figVar+1); });
+figVarUpd();
+function rebuild(){
+  if(pav) rScene.remove(pav); if(marks) rScene.remove(marks);
+  const lay = currentLayout();
+  pav = buildGroup(lay, true); rScene.add(pav);
+  placeFigures(lay);
+  marks = buildMarks(lay); rScene.add(marks);
+  markSelected();
+  if(sel>=0 && pav.children[sel]){ const e = cubeEdges(new THREE.Color(css('--mark')).getHex(), 1); e.scale.setScalar(1.03); pav.children[sel].add(e); }
+  if(isCombo()) comboMark();
+  renderSheet(); renderPad(); updUR();
+}
+function center(lay){
+  lay = lay.filter(p=>typeof p.u==='number');
+  if(!lay.length) return new THREE.Vector3(26,4,16);
+  let x=0,z=0,top=0; lay.forEach(p=>{ x+=p.u; z+=p.v; top=Math.max(top,hOf(p)+5*cOf(p)); });
+  return new THREE.Vector3(x/lay.length, Math.max(4,top/2), z/lay.length);
+}
+let camMode = 'bird';
+function setCam(m){
+  camMode = m; ['camBird','camEye','camOrigin'].forEach(id=>$(id).classList.toggle('on', id==='cam'+m[0].toUpperCase()+m.slice(1)));
+  const c = center(currentLayout()), sr = $('stage').getBoundingClientRect(); let k = Math.min(1.5, Math.max(1, .6*sr.height/Math.max(1,sr.width)));
+  if(mode==='view' && viewing && viewing.combo){ const lay = currentLayout(); const sp = lay.reduce((m,p)=>Math.max(m, Math.hypot(p.u-c.x, p.v-c.z)),0); k *= Math.max(1, (sp+10)/28); }
+  if(m==='bird'){ rCam.position.set(c.x+44*k, 40*k, c.z+52*k); rControls.target.copy(c); rControls.autoRotate = true; rControls.autoRotateSpeed = .45; }
+  else if(m==='eye'){ rCam.position.set(39.5, 1.7, 39); rControls.target.set(c.x, 3.5, c.z); rControls.autoRotate = false; }
+  else {
+    const box = new THREE.Box3(); if(pav) box.expandByObject(pav); if(marks) marks.children.forEach(o=>{ if(o.isMesh) box.expandByObject(o); });
+    if(box.isEmpty()) box.setFromCenterAndSize(c, new THREE.Vector3(30,10,30));
+    const ctr = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+    rCam.position.copy(ctr).addScaledVector(new THREE.Vector3(.62,.7,.36).normalize(), size*1.05*k); rControls.target.copy(ctr); rControls.autoRotate = false;
+  }
+  rControls.update();
+}
+let sheetMin = false; try{ sheetMin = localStorage.getItem('btp_sheetMin')==='1'; }catch(e){}
+function applySheetMin(){ $('sheet').classList.toggle('min', sheetMin); $('shMin').textContent = sheetMin ? '+' : '–'; $('shMin').title = $('shMin').ariaLabel = sheetMin ? 'Open panel' : 'Minimise panel'; }
+$('shMin').onclick = ()=>{ sheetMin = !sheetMin; try{ localStorage.setItem('btp_sheetMin', sheetMin?'1':'0'); }catch(e){} applySheetMin(); };
+applySheetMin();
+$('camBird').onclick=()=>setCam('bird'); $('camEye').onclick=()=>setCam('eye'); $('camOrigin').onclick=()=>setCam('origin');
+
+function renderSheet(){
+  $('combo').hidden = !(mode==='view' && viewing && viewing.combo);
+  if(mode==='view' && viewing && viewing.combo) return renderCombo();
+  $('vPrev').hidden = $('vNext').hidden = false;
+  const lay = currentLayout(), ns = lay.filter(p=>p.s).length, topM = Math.round(lay.reduce((m,p)=>Math.max(m,hOf(p)+5*cOf(p)),0)*10)/10;
+  $('shTitle').textContent = mode==='edit' ? 'Your pavilion' : (viewing.titel || 'Untitled pavilion');
+  const nh = lay.filter(p=>hiddenIds.has(p.id)).length;
+  $('sum').textContent = lay.length ? `${lay.length} / 10 blocks · ${ns} super like${ns===1?'':'s'} · ${String(topM)} m tall` + (mode==='view' ? `   ·   design ${viewIndex()+1} of ${galleryDocs.length}` : '') : 'No blocks chosen yet.';
+  if(nh){ const a = document.createElement('button'); a.className='small'; a.textContent = `${nh} hidden · show all`; a.onclick=()=>{ hiddenIds.clear(); rebuild(); }; $('sum').append(' · ', a); }
+  const picks = lay.map((p,i)=>`<div class="pick ${p.s?'sup':''} ${(i===sel||selSet.has(i))?'sel':''} ${hiddenIds.has(p.id)?'hid':''}" data-i="${i}"><button class="eye" data-eye="${esc(p.id)}" aria-label="${hiddenIds.has(p.id)?'Show':'Hide'} block ${cid(p.id)}" title="${hiddenIds.has(p.id)?'Show':'Hide temporarily'}">${EYE}</button><img src="${thumbs[p.id]||''}" alt="Block ${cid(p.id)}" title="${esc(cid(p.id)+(BY[p.id]&&BY[p.id].d?' — '+BY[p.id].d:''))}">${mode==='edit'?`<button class="x" data-rm="${esc(p.id)}" aria-label="Remove block">×</button>`:''}</div>`).join('');
+  $('picks').innerHTML = picks + (mode==='edit' ? `<div class="pick add"><button id="bAdd" ${lay.length>=MAX?'disabled':''} aria-label="Add block" title="Add block">+</button></div>` : '');
+  $('picks').querySelectorAll('.pick[data-i] img').forEach(img=>img.onclick=()=>{ const i=+img.parentElement.dataset.i; if(mode!=='edit'){ const id=lay[i].id; toast(cid(id)+' — '+(BY[id].d||'')); return; } clickBlock(i); });
+  $('picks').querySelectorAll('[data-eye]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); toggleHide(b.dataset.eye); });
+  $('picks').querySelectorAll('[data-rm]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); removeBlock(b.dataset.rm); });
+  const add = $('bAdd'); if(add) add.onclick = openDrawer;
+  $('editBtns').hidden = mode!=='edit'; $('saveRow').hidden = mode!=='edit'; $('saveNote').hidden = mode!=='edit'; $('viewBtns').hidden = mode==='edit';
+  $('secArr').hidden = mode!=='edit'; $('editFoot').hidden = mode!=='edit'; $('labAdj').hidden = mode!=='edit';
+  $('secAdj').style.borderTop = mode==='edit' ? '' : '0';
+  if(mode==='edit') arrUpd();
+  if(mode==='edit'){
+    const more = st.order.some((id,k)=>k>=st.pos && !(st.picks[id] && st.picks[id]!=='no'));
+    $('bBack').textContent = more ? 'Keep swiping' : 'Go through the blocks again';
+    $('titel').value = st.titel || '';
+    updateSaveState();
+  } else {
+    $('vPrev').disabled = galleryDocs.length<2; $('vNext').disabled = galleryDocs.length<2;
+    likeBtn($('vLike'), viewing);
+    $('vEdit').hidden = !isMine(viewing); $('vDel').hidden = !isMine(viewing) || !db; $('vGal').classList.toggle('dark', !isMine(viewing));
+  }
+}
+/* meerdere paviljoenen samen: elk paviljoen tijdelijk verplaatsen, draaien en optillen (niet schalen, niet bewaard) */
+let cSel = -1;
+const isCombo = () => view==='result' && mode==='view' && viewing && viewing.combo;
+function comboCompute(v, only){
+  const out = [];
+  v.src.forEach((d,pi)=>{
+    const o = v.off[pi], n = d.blokken.length || 1;
+    const cu = d.blokken.reduce((a,b)=>a+b.u,0)/n, cv = d.blokken.reduce((a,b)=>a+b.v,0)/n;
+    const th = o.da*Math.PI/180, cs = Math.cos(th), sn = Math.sin(th);
+    d.blokken.forEach(b=>{
+      const du = b.u-cu, dv = b.v-cv;
+      out.push({...b, u:Math.round((cu+o.du + du*cs + dv*sn)*100)/100, v:Math.round((cv+o.dv - du*sn + dv*cs)*100)/100,
+        h:Math.round((hOf(b)+o.dh)*100)/100, a:((aOf(b)+o.da)%360+360)%360, c:cOf(b), pi});
+    });
+  });
+  if(only!==undefined && out.some(p=>p.pi===only && !onPlaza(p.u,p.v))) return false;
+  v.blokken = out; return true;
+}
+function comboPick(pi){ cSel = cSel===pi ? -1 : pi; rebuild(); }
+function comboRedraw(){
+  if(pav) rScene.remove(pav); if(marks) rScene.remove(marks);
+  const lay = currentLayout(); pav = buildGroup(lay, true); rScene.add(pav); marks = buildMarks(lay); rScene.add(marks); comboMark();
+}
+function comboMark(){
+  if(!pav || cSel<0) return; const lay = currentLayout(), col = new THREE.Color(css('--mark')).getHex();
+  pav.children.forEach(ch=>{ const p = lay[ch.userData.idx]; if(p && p.pi===cSel){ const e = cubeEdges(col, .95); e.scale.setScalar(1.04); ch.add(e); } });
+}
+function comboMove(du,dv){
+  const o = viewing.off[cSel]; if(!o) return; const prev = {...o};
+  o.du = Math.round((o.du+du*STEP)*100)/100; o.dv = Math.round((o.dv+dv*STEP)*100)/100;
+  if(!comboCompute(viewing, cSel)){ Object.assign(o, prev); toast('That would put the pavilion outside the plaza zone'); return; }
+  rebuild();
+}
+let cslT = 0;
+function comboSlide(key, val){
+  const o = viewing.off[cSel]; if(!o) return; const prev = {...o};
+  if(key==='h') o.dh = Math.min(H_MAX, Math.max(H_MIN, Math.round(val*4)/4));
+  if(key==='a') o.da = ((Math.round(val/5)*5%360)+360)%360;
+  if(!comboCompute(viewing, cSel)){ Object.assign(o, prev); comboCompute(viewing); toast('The pavilion no longer fits inside the plaza zone like that'); }
+  comboPadOut(); comboRedraw();
+  clearTimeout(cslT); cslT = setTimeout(()=>rebuild(), 300);
+}
+function comboPadOut(){ const o = viewing.off[cSel]; if(!o) return; $('oH').textContent = (o.dh>0?'+':o.dh<0?'−':'')+fmt(Math.abs(o.dh),2)+' m'; $('oA').textContent = '+'+Math.round(o.da)+'°'; }
+function comboPad(){
+  const on = cSel>=0 && !!viewing.src[cSel];
+  $('pad').hidden = !on; $('result').classList.toggle('hasSel', on);
+  $('rowC').hidden = true; $('mvMir').hidden = true; $('mvHide').hidden = true; $('mvReset').hidden = false;
+  if(!on) return;
+  const o = viewing.off[cSel];
+  $('padId').textContent = viewing.src[cSel].titel || 'Untitled pavilion';
+  $('padDesc').textContent = 'Temporary: not saved, the design itself doesn’t change.';
+  $('padNote').textContent = 'Tap another pavilion to select it. Arrow keys work too.';
+  $('sH').value = o.dh; $('sA').value = o.da; comboPadOut();
+}
+$('mvReset').onclick = ()=>{ if(!isCombo() || cSel<0) return; viewing.off[cSel] = {du:0,dv:0,dh:0,da:0}; comboCompute(viewing); rebuild(); };
+/* meerdere paviljoenen samen: blokken tellen */
+function renderCombo(){
+  const lay = currentLayout(), cnt = new Map();
+  lay.forEach(p=>{ const c = cnt.get(p.id) || {n:0,s:0}; c.n++; if(p.s) c.s++; cnt.set(p.id,c); });
+  const rows = [...cnt.entries()].sort((a,b)=>b[1].n-a[1].n || cid(a[0]).localeCompare(cid(b[0])));
+  const multiRows = rows.filter(r=>r[1].n>1);
+  $('shTitle').textContent = `${viewing.src.length} pavilions together`;
+  $('sum').textContent = `${lay.length} blocks in total · ${rows.length} different · ${multiRows.length} chosen more than once`;
+  const nh = rows.filter(r=>hiddenIds.has(r[0])).length;
+  if(nh){ const a = document.createElement('button'); a.className='small'; a.textContent = `${nh} hidden · show all`; a.onclick=()=>{ hiddenIds.clear(); rebuild(); }; $('sum').append(' · ', a); }
+  $('combo').innerHTML = `<div class="pns">${viewing.src.map((d,pi)=>{ const o = viewing.off[pi], moved = o.du||o.dv||o.dh||o.da; return `<button class="pn ${pi===cSel?'on':''}" data-pi="${pi}" title="Choose to move, rotate or lift it temporarily">${esc(d.titel||'Untitled pavilion')}${moved?' <i>· moved</i>':''}</button>`; }).join('')}</div><div>Tap a pavilion (here or on the plaza) to move, rotate or change its height temporarily.</div>` +
+    (multiRows.length ? `<div>Chosen more than once: ${multiRows.map(([id,c])=>`${cid(id)} <b>${c.n}×</b>`).join(', ')}</div>` : '<div>No block was chosen more than once.</div>');
+  $('picks').innerHTML = rows.map(([id,c])=>`<div class="pick ${c.s?'sup':''} ${hiddenIds.has(id)?'hid':''}" data-id="${esc(id)}"><button class="eye" data-eye="${esc(id)}" aria-label="${hiddenIds.has(id)?'Show':'Hide'} block ${cid(id)}" title="${hiddenIds.has(id)?'Show':'Hide temporarily'}">${EYE}</button><img src="${thumbs[id]||''}" alt="Block ${cid(id)}" title="${esc(cid(id)+' — '+c.n+'× chosen'+(BY[id]&&BY[id].d?' — '+BY[id].d:''))}">${c.n>1?`<span class="cnt">${c.n}×</span>`:''}</div>`).join('');
+  $('combo').querySelectorAll('[data-pi]').forEach(b=>b.onclick=()=>comboPick(+b.dataset.pi));
+  $('picks').querySelectorAll('.pick[data-id] img').forEach(img=>img.onclick=()=>{ const id = img.parentElement.dataset.id, c = cnt.get(id); toast(`${cid(id)} — ${c.n}× chosen${c.s?` (${c.s}× super)`:''} — ${(BY[id]&&BY[id].d)||''}`); });
+  $('picks').querySelectorAll('[data-eye]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); toggleHide(b.dataset.eye); });
+  $('editBtns').hidden = true; $('saveRow').hidden = true; $('saveNote').hidden = true; $('viewBtns').hidden = false;
+  $('vEdit').hidden = true; $('vDel').hidden = true; $('vPrev').hidden = $('vNext').hidden = true; $('vGal').classList.add('dark');
+}
+function renderPad(){
+  if(isCombo()) return comboPad();
+  $('rowC').hidden = false; $('mvMir').hidden = false; $('mvHide').hidden = false; $('mvReset').hidden = true;
+  $('padNote').textContent = 'Click another block to select it. Arrow keys work too.';
+  const lay = currentLayout(), p = lay[sel];
+  if(mode!=='edit'){ multi = false; selSet.clear(); groupSel = false; }
+  const on = mode==='edit' && (p || groupSel);
+  $('pad').hidden = !on;
+  $('result').classList.toggle('hasSel', !!on);
+  $('bMulti').classList.toggle('on', multi); $('bAll').classList.toggle('on', multi && selSet.size===lay.length && lay.length>0);
+  if(groupSel){
+    $('padId').textContent = selSet.size===lay.length ? `whole pavilion · ${lay.length} blocks` : `${selSet.size} block${selSet.size===1?'':'s'} together`;
+    $('padDesc').textContent = 'Moving, height, rotation, scale and mirroring apply to the selected blocks together. Click blocks on or off to change the selection.';
+    $('sH').value = G.dh; $('sA').value = G.da; $('sC').value = G.dc; padOutGroup();
+    $('mvHide').textContent = G.idx.every(i=>lay[i] && hiddenIds.has(lay[i].id)) ? 'Show' : 'Hide';
+    return;
+  }
+  if(!p) return;
+  $('padId').textContent = cid(p.id);
+  $('sH').value = hOf(p); $('sA').value = aOf(p); $('sC').value = cOf(p); padOut(p);
+  $('padDesc').textContent = (BY[p.id] && BY[p.id].d) || '';
+  $('mvHide').textContent = hiddenIds.has(p.id) ? 'Show' : 'Hide';
+}
+function removeBlock(id){
+  if(view==='result') pushUndo();
+  delete st.picks[id]; st.history = st.history.filter(h=>h!==id);
+  st.layout = st.layout.filter(p=>p.id!==id); sel = -1; selSet.clear(); groupSel = false; save(); rebuild(); updateMeta();
+}
+function addBlock(id){
+  if(nLikes()>=MAX){ toast('You already have 10 blocks'); return; }
+  pushUndo();
+  st.picks[id] = 'yes'; syncLayout(); multi = false; selSet.clear(); groupSel = false; sel = st.layout.findIndex(p=>p.id===id); save(); rebuild(); updateMeta();
+}
+function openDrawer(){
+  const left = MAX - nLikes();
+  $('dNote').textContent = left>0 ? `You can add ${left} more block${left===1?'':'s'}. Click a block to place it on the plaza.` : 'You already have 10 blocks. Remove one first.';
+  const ids = BLOCKS.map(b=>b.id).filter(id=>!chosen().includes(id));
+  $('tiles').innerHTML = ids.map(id=>`<button class="tile" data-id="${esc(id)}"><img src="${thumbs[id]||''}" alt=""><span class="c">${cid(id)} · ${BY[id].v}%</span><span class="d">${esc(BY[id].d||'')}</span></button>`).join('');
+  $('tiles').querySelectorAll('.tile').forEach(t=>t.onclick=()=>{ $('drawer').hidden = true; addBlock(t.dataset.id); });
+  $('drawer').hidden = false;
+}
+$('dClose').onclick = ()=> $('drawer').hidden = true;
+$('drawer').onclick = e=>{ if(e.target.id==='drawer') $('drawer').hidden = true; };
+$('swap').onclick = e=>{ if(e.target.id==='swap') $('swap').hidden = true; };
+
+/* moving a block */
+function camAxes(){
+  const d = new THREE.Vector3(); rCam.getWorldDirection(d); d.y = 0; d.normalize();
+  const snap = v => Math.abs(v.x)>Math.abs(v.z) ? [Math.sign(v.x),0] : [0,Math.sign(v.z)];
+  return {fwd:snap(d), right:snap(new THREE.Vector3(-d.z,0,d.x))};
+}
+const fmt = (x,d=1) => (Math.round(x*10**d)/10**d).toFixed(d);
+function padOut(p){ const h = hOf(p); $('oH').textContent = (h>0?'+':h<0?'−':'')+fmt(Math.abs(h),2)+' m'; $('oA').textContent = Math.round(aOf(p))+'°'; $('oC').textContent = fmt(cOf(p))+'×'; }
+/* ongedaan maken / opnieuw op het plein */
+const undoStack = [], redoStack = [];
+const snapState = () => JSON.stringify({layout:st.layout, picks:st.picks, history:st.history});
+function pushUndo(){ const x = snapState(); if(undoStack[undoStack.length-1]!==x){ undoStack.push(x); if(undoStack.length>200) undoStack.shift(); } redoStack.length = 0; updUR(); }
+function restoreState(x){ const o = JSON.parse(x); st.layout = o.layout; st.picks = o.picks; st.history = o.history; save(); if(sel>=st.layout.length) sel = -1; syncGroup(); rebuild(); updateMeta(); updUR(); }
+function doUndo(){ if(!undoStack.length) return; redoStack.push(snapState()); restoreState(undoStack.pop()); }
+function doRedo(){ if(!redoStack.length) return; undoStack.push(snapState()); restoreState(redoStack.pop()); }
+function updUR(){ $('bUnd').disabled = !undoStack.length; $('bRed').disabled = !redoStack.length; $('urSeg').hidden = mode!=='edit'; }
+$('bUnd').onclick = doUndo; $('bRed').onclick = doRedo;
+/* ---- hele paviljoen als groep ---- */
+let groupSel = false, multi = false;
+const selSet = new Set();
+const G = {idx:[], base:[], dh:0, da:0, dc:1, cu:0, cv:0, h0:0};
+function syncGroup(){ for(const i of [...selSet]) if(i>=st.layout.length) selSet.delete(i); groupSel = multi && selSet.size>0; if(groupSel) groupStart(); }
+function groupStart(){
+  G.idx = [...selSet].sort((a,b)=>a-b); G.base = G.idx.map(i=>JSON.parse(JSON.stringify(st.layout[i]))); G.dh = 0; G.da = 0; G.dc = 1;
+  const n = G.base.length || 1;
+  G.cu = G.base.reduce((a,p)=>a+p.u,0)/n; G.cv = G.base.reduce((a,p)=>a+p.v,0)/n; G.h0 = Math.min(...G.base.map(hOf));
+}
+function setMulti(on){
+  if(mode!=='edit') return;
+  multi = on;
+  if(on){ if(sel>=0) selSet.add(sel); sel = -1; toast('Click blocks to select them together'); }
+  else selSet.clear();
+  syncGroup(); rebuild();
+}
+function selectAll(){ if(mode!=='edit' || !st.layout.length) return; multi = true; sel = -1; selSet.clear(); st.layout.forEach((_,i)=>selSet.add(i)); syncGroup(); rebuild(); }
+function clickBlock(i){
+  if(multi){ selSet.has(i) ? selSet.delete(i) : selSet.add(i); syncGroup(); rebuild(); return; }
+  sel = sel===i ? -1 : i; rebuild();
+}
+$('bMulti').onclick = ()=> setMulti(!multi);
+$('bAll').onclick = ()=> (multi && selSet.size===st.layout.length) ? setMulti(false) : selectAll();
+function padOutGroup(){ $('oH').textContent = (G.dh>0?'+':G.dh<0?'−':'')+fmt(Math.abs(G.dh),2)+' m'; $('oA').textContent = '+'+Math.round(G.da)+'°'; $('oC').textContent = fmt(G.dc)+'×'; }
+let groupFail = '';
+function groupApply(){
+  const th = G.da*Math.PI/180, cs = Math.cos(th), sn = Math.sin(th), out = [];
+  for(const b of G.base){
+    const du = (b.u-G.cu)*G.dc, dv = (b.v-G.cv)*G.dc;
+    const u = G.cu + du*cs + dv*sn, v = G.cv - du*sn + dv*cs;     // zelfde draaizin als het blok zelf (rond y)
+    const q = {...b, u:Math.round(u*100)/100, v:Math.round(v*100)/100, h:Math.round((G.h0 + (hOf(b)-G.h0)*G.dc + G.dh)*100)/100,
+      a:((aOf(b)+G.da)%360+360)%360, c:Math.round(cOf(b)*G.dc*100)/100};
+    delete q.k; delete q.r; out.push(q);
+  }
+  groupFail = 'zone';
+  if(out.some(p=>!onPlaza(p.u,p.v))) return false;
+  const nl = st.layout.slice(); G.idx.forEach((i,n)=>{ nl[i] = out[n]; });
+  if(tooDeep(insideShare(st.layout), insideShare(nl))){ groupFail = 'deep'; return false; }
+  G.idx.forEach((i,n)=>{ st.layout[i] = out[n]; }); return true;
+}
+function markSelected(){ if(!pav) return; for(const i of selSet){ const ch = pav.children[i]; if(ch){ const e = cubeEdges(new THREE.Color(css('--mark')).getHex(), .9); e.scale.setScalar(1.03); ch.add(e); } } }
+function groupSlide(key, val){
+  if(!sliding){ pushUndo(); sliding = true; }
+  const prev = {dh:G.dh, da:G.da, dc:G.dc};
+  if(key==='h') G.dh = Math.round(val*4)/4;
+  if(key==='a') G.da = Math.round(val/5)*5 % 360;
+  if(key==='c') G.dc = Math.round(val*10)/10;
+  if(!groupApply()){ const why = groupFail; Object.assign(G, prev); groupApply(); toast(why==='deep' ? DEEP_MSG : 'The selection would no longer fit inside the plaza zone'); }
+  padOutGroup();
+  if(pav) rScene.remove(pav); pav = buildGroup(st.layout, true); rScene.add(pav); markSelected();
+  clearTimeout(slT); slT = setTimeout(()=>{ sliding = false; save(); rebuild(); }, 250);
+}
+function groupMove(du,dv){
+  const t = G.idx.map(i=>({u:st.layout[i].u+du*STEP, v:st.layout[i].v+dv*STEP}));
+  if(t.some(q=>!onPlaza(q.u,q.v))){ toast('Part of the selection would end up outside the plaza zone'); return; }
+  { const nl = st.layout.slice(); G.idx.forEach((i,n)=>{ nl[i] = {...st.layout[i], ...t[n]}; }); if(tooDeep(insideShare(st.layout), insideShare(nl))){ toast(DEEP_MSG); return; } }
+  pushUndo(); G.idx.forEach((i,n)=>Object.assign(st.layout[i],t[n])); groupStart(); save(); rebuild();
+}
+function groupMirror(){
+  pushUndo();
+  const ps = G.idx.map(i=>st.layout[i]), cu = ps.reduce((a,p)=>a+p.u,0)/ps.length;
+  const keep = JSON.stringify(st.layout), s0 = insideShare(st.layout);
+  ps.forEach(p=>{ p.u = Math.round((2*cu-p.u)*100)/100; p.a = ((360-aOf(p))%360); p.m = p.m?0:1; delete p.k; delete p.r; });
+  if(tooDeep(s0, insideShare(st.layout)) || ps.some(p=>!onPlaza(p.u,p.v))){ st.layout = JSON.parse(keep); undoStack.pop(); groupStart(); toast(tooDeep(s0, insideShare(ps)) ? DEEP_MSG : 'Part of the selection would end up outside the plaza zone'); rebuild(); return; }
+  groupStart(); save(); rebuild();
+}
+function move(du,dv){
+  if(isCombo()) return comboMove(du,dv);
+  if(groupSel) return groupMove(du,dv);
+  const p = st.layout[sel]; if(!p) return;
+  const t = {u:p.u+du*STEP, v:p.v+dv*STEP};
+  if(!onPlaza(t.u,t.v)){ toast('Outside the plaza zone'); return; }
+  if(tooDeep(insideShare(st.layout), insideShare(st.layout.map(q=>q===p?{...p,...t}:q)))){ toast(DEEP_MSG); return; }
+  pushUndo(); Object.assign(p, t); save(); rebuild();
+}
+let slT = 0, sliding = false;
+function slide(key, val){
+  if(isCombo()) return key==='c' ? null : comboSlide(key, val);
+  if(groupSel) return groupSlide(key, val);
+  const p = st.layout[sel]; if(!p) return;
+  if(!sliding){ pushUndo(); sliding = true; }
+  const s0 = insideShare(st.layout), was = {a:aOf(p), c:cOf(p)};
+  if(key==='h') p.h = Math.min(H_MAX, Math.max(H_MIN, Math.round(val*4)/4));
+  if(key==='a') p.a = ((Math.round(val/5)*5%360)+360)%360;
+  if(key==='c') p.c = Math.min(C_MAX, Math.max(C_MIN, Math.round(val*10)/10));
+  delete p.k; delete p.r;
+  if(key!=='h' && tooDeep(s0, insideShare(st.layout))){ p.a = was.a; p.c = was.c; $('sA').value = was.a; $('sC').value = was.c; toast(DEEP_MSG); }
+  padOut(p);
+  const g = pav && pav.children[sel];
+  if(g){ const c = cOf(p); g.rotation.y = aOf(p)*Math.PI/180; g.scale.setScalar(c); g.position.y = hOf(p)+2.5*c; }
+  clearTimeout(slT); slT = setTimeout(()=>{ sliding = false; save(); rebuild(); }, 250);
+}
+function moveScreen(dir){ const a = camAxes(); const v = dir==='f'?a.fwd: dir==='b'?[-a.fwd[0],-a.fwd[1]] : dir==='r'?a.right:[-a.right[0],-a.right[1]]; move(v[0],v[1]); }
+$('mvF').onclick=()=>moveScreen('f'); $('mvB').onclick=()=>moveScreen('b'); $('mvL').onclick=()=>moveScreen('l'); $('mvR').onclick=()=>moveScreen('r');
+$('sH').oninput=e=>slide('h', +e.target.value); $('sA').oninput=e=>slide('a', +e.target.value); $('sC').oninput=e=>slide('c', +e.target.value);
+$('padX').onclick=()=>{ if(isCombo()){ cSel=-1; rebuild(); return; } sel=-1; multi=false; selSet.clear(); groupSel=false; rebuild(); };
+$('mvHide').onclick=()=>{ if(groupSel){ const ids = G.idx.map(i=>st.layout[i].id), all = ids.every(id=>hiddenIds.has(id)); ids.forEach(id=> all ? hiddenIds.delete(id) : hiddenIds.add(id)); rebuild(); return; } const p=st.layout[sel]; if(p) toggleHide(p.id); };
+$('mvMir').onclick=()=>{ if(groupSel) return groupMirror(); const p=st.layout[sel]; if(p){ pushUndo(); p.m=p.m?0:1; save(); rebuild(); } };
+let pdown=null;
+function onPick0(e){ pdown = {x:e.clientX,y:e.clientY}; }
+function onPick1(e){
+  if(view!=='result' || !pdown || Math.hypot(e.clientX-pdown.x, e.clientY-pdown.y)>5 || !pav) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2((e.clientX-r.left)/r.width*2-1, -((e.clientY-r.top)/r.height)*2+1);
+  const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, rCam);
+  const hits = ray.intersectObjects(pav.children, true).filter(h=>h.object.isMesh);
+  let idx = -1;
+  if(hits.length){ let o = hits[0].object; while(o && o.userData.idx===undefined) o = o.parent; if(o) idx = o.userData.idx; }
+  if(isCombo()){ const p = idx>=0 ? currentLayout()[idx] : null; cSel = p ? (cSel===p.pi ? -1 : p.pi) : -1; rebuild(); return; }
+  if(mode!=='edit'){ if(idx>=0){ const id=currentLayout()[idx].id; toast(cid(id) + ' — ' + (BY[id].d||'')); } return; }
+  if(idx<0){ if(!multi){ sel = -1; rebuild(); } return; }
+  clickBlock(idx);
+}
+addEventListener('keydown', e=>{
+  if(e.target.tagName==='TEXTAREA'){ if(e.key==='Escape') $('xferNote').hidden = true; return; }
+  if(view==='result' && mode==='edit' && (e.metaKey||e.ctrlKey) && !(e.target.tagName==='INPUT' && e.target.type==='text')){
+    const k = e.key.toLowerCase();
+    if(k==='z'){ e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
+    if(k==='y'){ e.preventDefault(); doRedo(); return; }
+    if(k==='a' && !(e.target.tagName==='INPUT')){ e.preventDefault(); selectAll(); return; }
+  }
+  if(e.target.tagName==='INPUT' || !$('swap').hidden || !$('drawer').hidden) return;
+  if(!$('trayPop').hidden){
+    if(e.key==='Escape') closeTrayPop();
+    else if(e.key==='ArrowLeft' && !$('tpPrev').hidden) $('tpPrev').click();
+    else if(e.key==='ArrowRight' && !$('tpNext').hidden) $('tpNext').click();
+    if(e.key.startsWith('Arrow')) e.preventDefault();
+    return;
+  }
+  if(!$('superNote').hidden){ if(e.key==='Escape'||e.key==='Enter') $('snOk').click(); return; }
+  if(!$('delNote').hidden){ if(e.key==='Escape') closeDel(); return; }
+  if(!$('xferNote').hidden){ if(e.key==='Escape') $('xferNote').hidden = true; return; }
+  if(!$('helpNote').hidden){ if(e.key==='Escape'||e.key==='Enter'){ e.preventDefault(); closeHelp(); } return; }
+  if(!$('aboutNote').hidden){ if(e.key==='Escape') $('aboutNote').hidden = true; return; }
+  if(view==='swipe' && $('intro').hidden){
+    if(e.key==='ArrowRight') decide('yes'); else if(e.key==='ArrowLeft') decide('no');
+    else if(e.key==='ArrowUp'){ e.preventDefault(); decide('super'); } else if(e.key==='Backspace') undo();
+  } else if(isCombo()){
+    if(cSel<0) return;
+    const m = {ArrowUp:'f',ArrowDown:'b',ArrowLeft:'l',ArrowRight:'r'}[e.key];
+    if(m){ e.preventDefault(); moveScreen(m); }
+    else if(e.key==='PageUp'||e.key==='q'||e.key==='PageDown'||e.key==='e'){ const o = viewing.off[cSel]; comboSlide('h', o.dh+((e.key==='PageUp'||e.key==='q')?.25:-.25)); $('sH').value = o.dh; }
+    else if(e.key==='r'){ const o = viewing.off[cSel]; comboSlide('a', o.da+15); $('sA').value = o.da; }
+    else if(e.key==='Escape'){ cSel = -1; rebuild(); }
+  } else if(view==='result' && mode==='view'){
+    if(e.key==='ArrowRight') browse(1); else if(e.key==='ArrowLeft') browse(-1);
+  } else if(view==='result' && mode==='edit' && (sel>=0 || groupSel)){
+    const m = {ArrowUp:'f',ArrowDown:'b',ArrowLeft:'l',ArrowRight:'r'}[e.key];
+    if(m){ e.preventDefault(); moveScreen(m); }
+    else if(groupSel && (e.key==='PageUp'||e.key==='q'||e.key==='PageDown'||e.key==='e'||e.key==='r')){ const k=e.key; if(k==='r') groupSlide('a', G.da+15); else groupSlide('h', G.dh+((k==='PageUp'||k==='q')?.25:-.25)); $('sH').value=G.dh; $('sA').value=G.da; }
+    else if(e.key==='PageUp' || e.key==='q'){ slide('h', hOf(st.layout[sel])+.25); $('sH').value=hOf(st.layout[sel]); } else if(e.key==='PageDown' || e.key==='e'){ slide('h', hOf(st.layout[sel])-.25); $('sH').value=hOf(st.layout[sel]); }
+    else if(e.key==='r'){ slide('a', aOf(st.layout[sel])+15); $('sA').value=aOf(st.layout[sel]); } else if(e.key==='m'){ $('mvMir').click(); } else if(e.key==='h'){ $('mvHide').click(); }
+    else if((e.key==='Delete' || e.key==='Backspace') && !groupSel){ removeBlock(st.layout[sel].id); }
+    else if(e.key==='Escape'){ sel=-1; multi=false; selSet.clear(); groupSel=false; rebuild(); }
+  }
+});
+/* de laatste schikkingen bijhouden: huidige + 3 vorige, terug en vooruit bladeren */
+const ARR = {list:[], i:-1}, ARR_MAX = 4;
+const arrCopy = () => ({seed: st.layoutSeed, layout: JSON.parse(JSON.stringify(st.layout||[]))});
+function arrReset(){ ARR.list = []; ARR.i = -1; }
+function arrUpd(){
+  const n = ARR.list.length;
+  $('bArrPrev').disabled = ARR.i<=0; $('bArrNext').disabled = ARR.i<0 || ARR.i>=n-1;
+  $('arrN').textContent = n>1 ? `option ${ARR.i+1} of ${n}` : '';
+}
+function arrGo(k){
+  if(!ARR.list[k] || k===ARR.i) return;
+  ARR.list[ARR.i] = arrCopy();                 // aanpassingen aan de huidige optie bewaren
+  pushUndo(); ARR.i = k; const o = ARR.list[k];
+  st.layoutSeed = o.seed; st.layout = JSON.parse(JSON.stringify(o.layout)); syncLayout();
+  sel=-1; selSet.clear(); syncGroup(); rebuild(); setCam(camMode); arrUpd();
+}
+$('bArrPrev').onclick = ()=> arrGo(ARR.i-1);
+$('bArrNext').onclick = ()=> arrGo(ARR.i+1);
+$('bShuffle').onclick=()=>{
+  if(ARR.i<0){ ARR.list = [arrCopy()]; ARR.i = 0; } else ARR.list[ARR.i] = arrCopy();
+  pushUndo(); st.layoutSeed = Math.floor(Math.random()*1e9); st.layout = null; syncLayout();
+  ARR.list.push(arrCopy()); while(ARR.list.length>ARR_MAX) ARR.list.shift(); ARR.i = ARR.list.length-1;
+  sel=-1; selSet.clear(); syncGroup(); rebuild(); setCam(camMode); arrUpd();
+};
+$('bBack').onclick=()=>{
+  const more = st.order.some((id,k)=>k>=st.pos && !(st.picks[id] && st.picks[id]!=='no'));
+  if(!more){ const rest = BLOCKS.map(b=>b.id).filter(id=>!(st.picks[id] && st.picks[id]!=='no')); rest.forEach(id=>{ if(st.picks[id]==='no') delete st.picks[id]; });
+    st.order = deck(rest, Math.floor(Math.random()*1e9)); st.pos = 0; save(); }
+  goHome(false); showSwipe();
+};
+$('bRestart').onclick=()=>restart();
+/* nieuw ontwerp: meteen opnieuw swipen; de galerij blijft gewoon bewaard */
+function restart(){ arrReset(); st = fresh(); save(); sel=-1; justSaved=false; gSel=false; gPicked.clear(); clearHash(); $('intro').hidden = true; showSwipe(); toast('New design started · your gallery is kept'); }
+function goHome(showIntro){
+  clearHash();
+  if(showIntro){ $('intro').hidden = false; $('go').textContent = st.pos>0||nLikes()>0 ? 'Continue' : 'Start swiping'; showLayer('swipe'); }
+}
+$('vHome').onclick=()=>goHome(true);
+/* eigen ontwerpen (in deze browser bewaard) terug openen om aan te passen */
+/* hash wissen; in een ingebed voorbeeld (about:srcdoc) mag replaceState niet, dan gewoon de hash leegmaken */
+const HIST_OK = (()=>{ try{ history.replaceState(history.state,'',location.href); return true; }catch(e){ return false; } })();
+/* naar de galerij; in een ingebed voorbeeld zonder geschiedenis niets aan de url veranderen (anders kan de app de pagina herladen) */
+function toGallery(){ if(HIST_OK && location.hash!=='#gallery') location.hash='#gallery'; else showGallery(); }
+function clearHash(){
+  if(!location.hash || !HIST_OK) return;
+  try{ history.replaceState(null,'',location.href.split('#')[0]); }
+  catch(e){}
+}
+function isMine(d){ if(window.BHP_ALL_MINE) return !!d; return !!d && (PER_DESIGN ? (d.id===st.designId || myDesigns.includes(d.id)) : d.id===uid); }
+function loadDesign(d){
+  arrReset();
+  const bl = (d.blokken||[]).filter(b=>BY[b.id]);
+  if(PER_DESIGN) st.designId = d.id;
+  st.picks = {}; bl.forEach(b=>{ st.picks[b.id] = b.s ? 'super' : 'yes'; });
+  st.history = bl.map(b=>b.id);
+  st.layout = bl.map(b=>({id:b.id, u:b.u, v:b.v, h:hOf(b), a:aOf(b), c:cOf(b), m:b.m?1:0, s:b.s?1:0}));
+  st.titel = d.titel || ''; save(); updateMeta();
+  clearHash();
+  showResult();
+}
+$('vEdit').onclick=()=>{ if(viewing && isMine(viewing)) loadDesign(viewing); };
+$('vGal').onclick=()=>toGallery();
+$('vPrev').onclick=()=>browse(-1); $('vNext').onclick=()=>browse(1);
+
+function showLayer(name){
+  view = name;
+  $('app').style.visibility = name==='swipe' ? 'visible' : 'hidden';
+  $('result').hidden = name!=='result'; $('gallery').hidden = name!=='gallery';
+}
+function showSwipe(){ showLayer('swipe'); mode='edit'; buildStack(); }
+const needSuper = () => chosen().length>0 && !chosen().some(id=>st.picks[id]==='super');
+function askSuper(){
+  if(view!=='swipe'){ goHome(false); showSwipe(); }
+  $('superNote').hidden = false; $('snOk').focus();
+}
+$('tpX').onclick = closeTrayPop;
+$('tpReset').onclick = ()=>{ if(pv) pvFit(true); };
+$('trayPop').onclick = e=>{ if(e.target.id==='trayPop') closeTrayPop(); };
+$('snOk').onclick = ()=>{ $('superNote').hidden = true; const t = $('tray'); t.classList.remove('nudge'); void t.offsetWidth; t.classList.add('nudge'); };
+$('superNote').onclick = e=>{ if(e.target.id==='superNote') $('snOk').click(); };
+function showResult(layoutView){
+  if(!ready) return;
+  if(!layoutView && needSuper()){ askSuper(); return; }
+  if(view!=='result' || layoutView){ undoStack.length = 0; redoStack.length = 0; }
+  if(!rScene) initPlaza();
+  if(groundTex && !rGround.material.map){ rGround.material.map=groundTex; rGround.material.needsUpdate=true; }
+  hiddenIds.clear();
+  if(layoutView){ mode='view'; viewing = layoutView; } else { mode='edit'; syncLayout(); }
+  showLayer('result'); sel = -1;
+  $('stage').appendChild(renderer.domElement); enableControls('result');
+  rebuild(); resizeResult(); setCam('bird');
+  $('bHelp').hidden = mode!=='edit';
+  if(mode==='edit'){ let seen = false; try{ seen = localStorage.getItem('bhp_help_seen')==='1'; }catch(e){} if(!seen) setTimeout(()=>{ if(view==='result' && mode==='edit') openHelp(); }, 450); }
+}
+/* uitleg bij het plein en over het project */
+function openHelp(){ $('helpNote').hidden = false; $('helpNote').firstElementChild.scrollTop = 0; $('hnOk').focus({preventScroll:true}); }
+function closeHelp(){ $('helpNote').hidden = true; try{ localStorage.setItem('bhp_help_seen','1'); }catch(e){} }
+$('bHelp').onclick = openHelp; $('hnOk').onclick = closeHelp;
+$('helpNote').onclick = e=>{ if(e.target.id==='helpNote') closeHelp(); };
+$('goAbout').onclick = ()=>{ $('aboutNote').hidden = false; $('aboutNote').firstElementChild.scrollTop = 0; $('abOk').focus({preventScroll:true}); };
+$('abX').onclick = ()=>{ $('aboutNote').hidden = true; };
+const AB_UI = {en:['About the project','Start swiping','Close'], nl:['Over het project','Begin met swipen','Sluiten'], fr:['À propos du projet','Commencer à swiper','Fermer']};
+function setAboutLang(l){
+  if(!AB_UI[l]) l = 'en';
+  document.querySelectorAll('#aboutNote .abtxt').forEach(d=> d.hidden = d.dataset.lang!==l);
+  document.querySelectorAll('#aboutNote .lang button').forEach(b=> b.setAttribute('aria-pressed', b.dataset.l===l));
+  $('abT').textContent = AB_UI[l][0]; $('abT').lang = l; $('abOk').textContent = AB_UI[l][1]; $('abX').textContent = AB_UI[l][2];
+  try{ localStorage.setItem('btp_about_lang', l); }catch(e){}
+}
+document.querySelectorAll('#aboutNote .lang button').forEach(b=> b.onclick = ()=>{ setAboutLang(b.dataset.l); $('aboutNote').firstElementChild.scrollTop = 0; });
+{ let l = null; try{ l = localStorage.getItem('btp_about_lang'); }catch(e){}
+  if(!l){ const n = (navigator.language||'').slice(0,2).toLowerCase(); l = n==='nl'||n==='fr' ? n : 'en'; }
+  setAboutLang(l); }
+$('abOk').onclick = ()=>{ $('aboutNote').hidden = true; if(!$('go').disabled) $('go').click(); };
+$('aboutNote').onclick = e=>{ if(e.target.id==='aboutNote') $('aboutNote').hidden = true; };
+function resizeResult(){
+  const r = $('stage').getBoundingClientRect(); if(r.width<2) return;
+  renderer.setSize(r.width, r.height, false); rCam.aspect = r.width/r.height;
+  const sh = $('sheet').getBoundingClientRect().height * (r.width < 700 ? 1 : .45);
+  rCam.setViewOffset(r.width, r.height + sh, 0, sh, r.width, r.height); rCam.updateProjectionMatrix();
+  const bg = new THREE.Color(css('--bg')||'#eceeec'); rScene.background = bg; rScene.fog = new THREE.Fog(bg, 150, 340);
+}
+addEventListener('resize', ()=> view==='swipe' ? resizeCard(false) : view==='result' ? resizeResult() : null);
+
+/* ---------------- shared gallery (db) ---------------- */
+let db = null, uid = null, galleryDocs = [];
+const pavThumbs = new Map();
+(async()=>{
+  try{
+    for(let i=0;i<20 && !window.claude;i++) await new Promise(r=>setTimeout(r,150));
+    db = window.claude ? await window.claude.use('db') : null;
+    const user = window.claude ? await window.claude.use('user') : null;
+    uid = user ? await user.id() : null;
+  }catch(e){ db = null; }
+  updateSaveState();
+  if(!db) return;
+
+  let t = setTimeout(()=>{ if(view==='gallery' && !galleryDocs.length) $('pavs').innerHTML = '<div class="empty">The gallery can’t be reached yet. Please try again later.</div>'; }, 10000);
+  db.collection('pavilions').onSnapshot(snap=>{
+    if(!snap.metadata.fromCache) clearTimeout(t);
+    galleryDocs = snap.docs.map(d=>({id:d.id, ...d.data()})).filter(d=>Array.isArray(d.blokken) && d.blokken.every(p=>typeof p.u==='number'))
+      .map(d=>({...d, blokken: d.blokken.filter(p=>BY[p.id]).slice(0,MAX)})).filter(d=>d.blokken.length)
+      .sort((a,b)=>(b.ts||0)-(a.ts||0));
+    sortDocs();
+    if(view==='gallery') renderGallery();
+    if(view==='result' && mode==='view') renderSheet();
+  }, ()=>{ clearTimeout(t); });
+})();
+function updateSaveState(){
+  const can = db && uid;
+  $('bSave').disabled = !can;
+  $('saveNote').textContent = can ? (PER_DESIGN ? 'Saving again updates this design. “Start new” lets you swipe again; that design is added separately.' : 'You can save one pavilion. Saving again replaces your previous version.') :
+    'The gallery can’t be reached right now, so saving is not possible. Please try again later.';
+}
+$('bSave').onclick = async ()=>{
+  if(!db || !uid){ toast('Saving is not possible here'); return; }
+  if(!st.layout || !st.layout.length){ toast('Choose at least one block first'); return; }
+  st.titel = $('titel').value.trim().slice(0,60); save();
+  const body = designBody();
+  $('bSave').disabled = true;
+  const docId = PER_DESIGN ? st.designId : uid;
+  try{ await db.doc('pavilions/'+docId).set(body); if(PER_DESIGN && !myDesigns.includes(docId)){ myDesigns.push(docId); try{ localStorage.setItem('btp_my_designs', JSON.stringify(myDesigns)); }catch(e){} } justSaved = true; toast('Saved to the gallery'); toGallery(); }
+  catch(e){ toast('Saving failed, please try again'); }
+  $('bSave').disabled = false;
+};
+function designBody(){ return {titel: st.titel, blokken: st.layout.map(p=>({id:p.id,u:p.u,v:p.v,h:hOf(p),a:aOf(p),c:cOf(p),m:p.m?1:0,s:p.s?1:0})), ts: Date.now(), versie: 4}; }
+function renderThumbFor(doc){
+  if(!rScene) initPlaza();
+  if(groundTex && !rGround.material.map){ rGround.material.map=groundTex; rGround.material.needsUpdate=true; }
+  const hidden = []; if(pav){ pav.visible=false; hidden.push(pav); } if(marks){ marks.visible=false; hidden.push(marks); }
+  const g = buildGroup(doc.blokken); rScene.add(g);
+  const c = center(doc.blokken), cam = new THREE.PerspectiveCamera(36, 4/3, .3, 900);
+  cam.position.set(c.x+40, 34, c.z+48); cam.lookAt(c);
+  const bg = rScene.background, fog = rScene.fog;
+  rScene.background = new THREE.Color(css('--canvas')||'#e4e8e6'); rScene.fog = null;
+  renderer.setSize(480,360,false); renderer.render(rScene, cam);
+  const url = renderer.domElement.toDataURL('image/jpeg', .85);
+  rScene.remove(g); rScene.background = bg; rScene.fog = fog; hidden.forEach(o=>o.visible=true);
+  return url;
+}
+/* meest gekozen: top 5 als kaart (zoals bij het swipen), de rest als lijst via “Bekijk meer” */
+const rankOpen = {S:false, '':false};
+for(const k of ['S',''])
+  $('rankMore'+k).onclick = ()=>{ rankOpen[k] = !rankOpen[k]; renderGallery(); if(rankOpen[k]) $('rank'+k).scrollIntoView({behavior:'smooth', block:'nearest'}); };
+function topCard(id, n, i, sup){
+  const b = BY[id], lvl = parseInt(id.split('_')[2]), on = Math.round(b.v/4);
+  const bar = Array.from({length:25},(_,k)=>`<i class="${k<on?'on':''}"></i>`).join('');
+  const chips = (b.el||[]).map(e=>`<span class="chip"><i style="background:${EL_COLOR[e]||'#999'}"></i>${esc(e)}</span>`).join('');
+  return `<li class="tcard"><div class="tviz"><img src="${thumbs[id]||''}" alt="Block ${cid(id)}"><span class="rk">${i+1}</span><span class="tc ${sup?'s':''}">${sup?'★ ':''}${n}× ${sup?'super like':'liked'}</span></div>
+    <div class="tinfo"><div class="cid">${cid(id)}</div><span class="lvl">level ${lvl>=0?'+':'−'}${Math.abs(lvl)} · ${b.v}% filled</span>
+    <div class="fill"><div class="bar" aria-hidden="true">${bar}</div></div>
+    ${b.d ? `<div class="desc">${esc(b.d)}</div>` : ''}<div class="chips">${chips}</div></div></li>`;
+}
+function rankSection(k, rows, word, empty){
+  const sup = k==='S', rest = rows.slice(5), open = rankOpen[k];
+  $('top5'+k).innerHTML = rows.slice(0,5).map(([id,n],i)=>topCard(id,n,i,sup)).join('');
+  $('top5'+k).hidden = !rows.length;
+  $('rankMore'+k).hidden = !rest.length; $('rankMore'+k).textContent = open ? 'Show less' : `View more (${rest.length})`;
+  $('rank'+k).hidden = rows.length ? (!open || !rest.length) : false;
+  $('rank'+k).innerHTML = !rows.length ? `<div class="empty">${empty}</div>` : rest.map(([id,n],j)=>`<li><span class="n">${j+6}</span><img src="${thumbs[id]||''}" alt=""><div class="txt"><b>${cid(id)}</b><div>${esc(BY[id].d||'')}</div></div><span class="cnt ${sup?'s':''}">${sup?'★ ':''}${n}× ${word}</span></li>`).join('');
+}
+/* paviljoenen liken */
+let gSort = 'likes'; try{ gSort = localStorage.getItem('btp_gsort') || 'likes'; }catch(e){}
+const likesOn = () => !!(db && db.like) && galleryDocs.some(d=>typeof d.likes==='number');
+function sortDocs(){
+  galleryDocs.sort(gSort==='likes' && likesOn() ? (a,b)=>(b.likes||0)-(a.likes||0) || (b.ts||0)-(a.ts||0) : (a,b)=>(b.ts||0)-(a.ts||0));
+}
+const HEART = on => `<svg viewBox="0 0 24 24" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.3-4.4-9.3-9C1.3 8.1 3.5 4.6 7 4.6c2 0 3.5 1.1 5 2.8 1.5-1.7 3-2.8 5-2.8 3.5 0 5.7 3.5 4.3 6.9-2 4.6-9.3 9-9.3 9z"/></svg>`;
+function likeBtn(el, d){
+  if(!el) return;
+  const okk = d && likesOn() && typeof d.likes==='number';
+  el.hidden = !okk; if(!okk) return;
+  el.classList.toggle('on', !!d.liked); el.setAttribute('aria-pressed', !!d.liked);
+  el.title = d.liked ? 'Remove your like' : 'Like this pavilion';
+  el.innerHTML = el.id==='vLike' ? `${HEART(d.liked)} ${d.liked?'Liked':'Like'} · ${d.likes}` : `${HEART(d.liked)}<span>${d.likes}</span>`;
+  if(el.id==='vLike'){ el.style.display='inline-flex'; el.style.gap='6px'; el.style.alignItems='center'; el.querySelector('svg').style.cssText='width:15px;height:15px'; }
+  el.onclick = e=>{ e.stopPropagation(); toggleLike(d.id); };
+}
+async function toggleLike(id){
+  const d = galleryDocs.find(x=>x.id===id); if(!d || !db || !db.like) return;
+  const on = !d.liked; d.liked = on; d.likes = Math.max(0, (d.likes||0) + (on?1:-1));
+  const upd = ()=> document.querySelectorAll('[data-like]').forEach(b=>{ if(b.dataset.like===id) likeBtn(b, d); }) || (viewing && viewing.id===id && likeBtn($('vLike'), d));
+  upd(); if(viewing && viewing.id===id) likeBtn($('vLike'), d);
+  try{ await db.like(id, on); }
+  catch(e){ d.liked = !on; d.likes = Math.max(0, d.likes + (on?-1:1)); upd(); if(viewing && viewing.id===id) likeBtn($('vLike'), d); toast('Liking didn’t work, please try again'); }
+}
+document.querySelectorAll('#gSort button').forEach(b=> b.onclick = ()=>{ gSort = b.dataset.s; try{ localStorage.setItem('btp_gsort', gSort); }catch(e){} renderGallery(); });
+function renderGallery(){
+  if(!ready) return;
+  $('gXfer').hidden = !(window.BHP_ALL_MINE && db);
+  $('gMine').hidden = nLikes()===0;
+  const cnt = {};
+  for(const d of galleryDocs) for(const p of d.blokken){ if(!BY[p.id]) continue; const c = cnt[p.id] ||= {n:0,s:0}; c.n++; if(p.s) c.s++; }
+  const E = Object.entries(cnt);
+  rankSection('S', E.filter(([,c])=>c.s>0).map(([id,c])=>[id,c.s,c.n]).sort((a,b)=>b[1]-a[1] || b[2]-a[2]), 'super like',
+    'No super likes yet. As soon as someone saves a pavilion, the super-liked blocks appear here.');
+  rankSection('', E.filter(([,c])=>c.n-c.s>0).map(([id,c])=>[id,c.n-c.s,c.s]).sort((a,b)=>b[1]-a[1] || b[2]-a[2]), 'liked',
+    'No choices yet. As soon as someone saves a pavilion, the most liked blocks appear here.');
+  sortDocs();
+  document.querySelectorAll('#gSort button').forEach(b=> b.classList.toggle('on', b.dataset.s===gSort));
+  $('gSort').hidden = !likesOn();
+  for(const id of [...gPicked]) if(!galleryDocs.some(d=>d.id===id)) gPicked.delete(id);
+  if(!galleryDocs.length){ gSel = false; updGalbar(); $('pavs').innerHTML = db ? '<div class="empty">No pavilions saved yet. Build the first one and click “Save to the gallery”.</div>' : '<div class="empty">The gallery is not available right now.</div>'; return; }
+  $('pavs').innerHTML = galleryDocs.map(d=>{
+    const key = d.id+':'+d.ts; if(!pavThumbs.has(key)) pavThumbs.set(key, renderThumbFor(d));
+    const ns = d.blokken.filter(p=>p.s).length, date = d.ts ? new Date(d.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short'}) : '';
+    const mine = isMine(d);
+    const picked = gSel && gPicked.has(d.id), rkn = gSort==='likes' && likesOn() && (d.likes||0)>0 ? galleryDocs.indexOf(d) : -1;
+    return `<div class="pavw"><button class="pav ${picked?'picked':''}" data-id="${esc(d.id)}" aria-pressed="${gSel?picked:''}"><img src="${pavThumbs.get(key)}" alt=""><div class="m"><b>${esc(d.titel||'Untitled pavilion')}${mine?' · your design':''}</b><span>${d.blokken.length} blocks · ${ns} super · ${date}</span></div></button>${!gSel && likesOn() && typeof d.likes==='number' ? `<button class="plike" data-like="${esc(d.id)}"></button>` : ''}${!gSel && rkn>=0 && rkn<3 ? `<span class="prk">#${rkn+1}</span>` : ''}${gSel?`<span class="chk ${picked?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`:''}</div>`;
+  }).join('');
+  $('pavs').classList.toggle('selmode', gSel);
+  $('pavs').querySelectorAll('[data-like]').forEach(b=> likeBtn(b, galleryDocs.find(x=>x.id===b.dataset.like)));
+  $('pavs').querySelectorAll('.pav').forEach(b=>b.onclick=()=>{ const d = galleryDocs.find(x=>x.id===b.dataset.id); if(!d) return;
+    if(gSel){ gPicked.has(d.id) ? gPicked.delete(d.id) : gPicked.add(d.id); renderGallery(); return; }
+    showResult(d); });
+  updGalbar();
+}
+/* eigen ontwerp verwijderen (met bevestiging) */
+let delTarget = null;
+function askDelete(list){
+  list = (Array.isArray(list) ? list : [list]).filter(d=>d && isMine(d)); if(!db || !list.length) return;
+  delTarget = list;
+  const names = list.map(d=>'“'+(d.titel||'Untitled pavilion')+'”');
+  $('dnT').textContent = list.length===1 ? 'Delete design?' : `Delete ${list.length} designs?`;
+  $('dnName').textContent = names.length>6 ? names.slice(0,6).join(', ')+` and ${names.length-6} more` : names.join(', ');
+  $('dnVerb').textContent = 'will be';
+  $('delNote').hidden = false; $('dnNo').focus();
+}
+function closeDel(){ $('delNote').hidden = true; delTarget = null; }
+$('dnNo').onclick = closeDel;
+$('delNote').onclick = e=>{ if(e.target.id==='delNote') closeDel(); };
+$('vDel').onclick = ()=>{ if(viewing) askDelete(viewing); };
+$('dnYes').onclick = async ()=>{
+  const list = delTarget; if(!list) return; $('dnYes').disabled = true;
+  try{
+    for(const d of list){
+      await db.doc('pavilions/'+d.id).delete();
+      myDesigns = myDesigns.filter(x=>x!==d.id);
+      if(PER_DESIGN && st.designId===d.id){ st.designId = newDesignId(); save(); }
+      galleryDocs = galleryDocs.filter(x=>x.id!==d.id); gPicked.delete(d.id);
+      for(const k of [...pavThumbs.keys()]) if(k.startsWith(d.id+':')) pavThumbs.delete(k);
+    }
+    try{ localStorage.setItem('btp_my_designs', JSON.stringify(myDesigns)); }catch(e){}
+    closeDel(); toast(list.length===1 ? 'Design deleted' : `${list.length} designs deleted`);
+    if(view==='gallery') renderGallery(); else { viewing = null; toGallery(); }
+  }catch(e){ toast('Deleting failed, please try again'); }
+  $('dnYes').disabled = false;
+};
+/* galerij: selecteren → samen op het plein of verwijderen */
+let gSel = false; const gPicked = new Set();
+function updGalbar(){
+  $('galbar').hidden = !gSel; $('gSel').classList.toggle('on', gSel); $('gSel').textContent = gSel ? 'Done' : 'Select';
+  const n = gPicked.size, mineN = galleryDocs.filter(d=>gPicked.has(d.id) && isMine(d)).length;
+  $('gbN').textContent = n ? `${n} selected` : 'Tap pavilions to select them';
+  $('gbAll').textContent = n && n===galleryDocs.length ? 'None' : 'All';
+  $('gbShow').disabled = n<1; $('gbShow').textContent = n>1 ? `Together on the plaza (${n})` : 'On the plaza';
+  $('gbDel').hidden = !db; $('gbDel').disabled = mineN<1; $('gbDel').textContent = mineN ? `Delete (${mineN})` : 'Delete';
+}
+$('gSel').onclick = ()=>{ gSel = !gSel; if(!gSel) gPicked.clear(); renderGallery(); };
+$('gbAll').onclick = ()=>{ if(gPicked.size===galleryDocs.length) gPicked.clear(); else galleryDocs.forEach(d=>gPicked.add(d.id)); renderGallery(); };
+$('gbDel').onclick = ()=> askDelete(galleryDocs.filter(d=>gPicked.has(d.id)));
+$('gbShow').onclick = ()=>{
+  const docs = galleryDocs.filter(d=>gPicked.has(d.id)); if(!docs.length) return;
+  if(docs.length===1){ showResult(docs[0]); return; }
+  cSel = -1;
+  const v = {id:'__samen', combo:true, src:docs, off:docs.map(()=>({du:0,dv:0,dh:0,da:0})), titel:'', blokken:[]};
+  comboCompute(v); showResult(v);
+};
+/* galerij als bestand bewaren / inladen (alleen in het voorbeeldbestand) */
+function galleryJSON(){ return JSON.stringify(galleryDocs.map(d=>({id:d.id, data:{titel:d.titel||'', blokken:d.blokken.map(p=>({id:p.id,u:p.u,v:p.v,h:hOf(p),a:aOf(p),c:cOf(p),m:p.m?1:0,s:p.s?1:0})), ts:d.ts||Date.now(), versie:4}})), null, 1); }
+$('gXfer').onclick = ()=>{ $('xfTxt').value = galleryJSON(); $('xferNote').hidden = false; };
+$('xfX').onclick = ()=>{ $('xferNote').hidden = true; };
+$('xferNote').onclick = e=>{ if(e.target.id==='xferNote') $('xferNote').hidden = true; };
+$('xfDl').onclick = ()=>{
+  try{ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([galleryJSON()],{type:'application/json'})); a.download = 'gallery_build_the_plaza.json'; document.body.append(a); a.click(); a.remove(); toast('Downloading file'); }
+  catch(e){ toast('Download not possible here · use Copy'); }
+};
+$('xfCopy').onclick = async ()=>{
+  const t = $('xfTxt'); t.value = t.value || galleryJSON();
+  try{ await navigator.clipboard.writeText(t.value); toast('Copied'); }
+  catch(e){ t.focus(); t.select(); try{ document.execCommand('copy'); toast('Copied'); }catch(_){ toast('Select the text and copy it yourself'); } }
+};
+$('xfIn').onclick = async ()=>{
+  let arr; try{ arr = JSON.parse($('xfTxt').value); }catch(e){ toast('This is not valid gallery text'); return; }
+  if(!Array.isArray(arr)) arr = [arr];
+  let n = 0;
+  for(const x of arr){
+    const id = x && x.id, d = x && (x.data || x);
+    if(!id || !d || !Array.isArray(d.blokken) || !d.blokken.length || !d.blokken.every(p=>p && BY[p.id] && typeof p.u==='number')) continue;
+    if(galleryDocs.some(g=>g.id===id)) continue;
+    try{ await db.doc('pavilions/'+id).set({titel:String(d.titel||'').slice(0,60), blokken:d.blokken.slice(0,MAX), ts:d.ts||Date.now(), versie:4}); n++; }catch(e){}
+  }
+  toast(n ? `${n} pavilion${n===1?'':'s'} loaded` : 'Nothing new to load'); if(n) $('xferNote').hidden = true;
+};
+function viewIndex(){ return viewing ? Math.max(0, galleryDocs.findIndex(d=>d.id===viewing.id)) : 0; }
+function browse(dir){
+  if(!galleryDocs.length) return;
+  const i = (viewIndex()+dir+galleryDocs.length)%galleryDocs.length;
+  viewing = galleryDocs[i]; sel=-1; hiddenIds.clear(); rebuild(); setCam(camMode==='eye'?'eye':'bird');
+}
+function showGallery(){
+  showLayer('gallery'); $('intro').hidden = true;
+  if(!ready){ $('pavs').innerHTML = '<div class="empty">Loading models…</div>'; return; }
+  renderGallery();
+}
+$('gBuild').onclick = ()=>restart();
+$('gHome').onclick = ()=>goHome(true);
+$('gMine').onclick = ()=>{ goHome(false); showResult(); };
+$('goGal').onclick = ()=>toGallery();
+
+/* ---------------- routing & loop ---------------- */
+function route(){
+  if(location.hash==='#gallery') showGallery();
+  else if(view==='gallery') goHome(true);
+}
+addEventListener('hashchange', route);
+$('go').onclick = ()=>{ $('intro').hidden = true; showSwipe(); };
+
+if(matchMedia('(prefers-reduced-motion: reduce)').matches) cControls.autoRotate = false;
+function loop(){
+  if(pv && pv.on){ /* 3D-voorbeeld open: de kaart eronder even niet tekenen */ }
+  else if(view==='swipe' && renderer.domElement.parentElement && $('intro').hidden && st.pos<st.order.length){
+    cControls.update(); renderer.setClearColor(0x000000,0); renderer.render(cScene,cCam);
+  } else if(view==='result' && rScene){
+    rControls.update(); updateFade(); renderer.render(rScene,rCam);
+  }
+  requestAnimationFrame(loop);
+}
+load().then(()=>requestAnimationFrame(loop)).catch(err=>{ $('loadnote').textContent = 'Loading failed: '+err.message; });
+</script>
+
+</body>
+</html>
