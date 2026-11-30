@@ -1967,8 +1967,23 @@ $('bSave').onclick = async ()=>{
   const body = designBody();
   $('bSave').disabled = true;
   const docId = PER_DESIGN ? st.designId : uid;
-  try{ await db.doc('pavilions/'+docId).set(body); if(PER_DESIGN && !myDesigns.includes(docId)){ myDesigns.push(docId); try{ localStorage.setItem('btp_my_designs', JSON.stringify(myDesigns)); }catch(e){} } justSaved = true; toast('Saved to the gallery'); toGallery(); }
-  catch(e){ toast('Saving failed, please try again'); }
+  const remember = id => { if(PER_DESIGN && !myDesigns.includes(id)){ myDesigns.push(id); try{ localStorage.setItem('btp_my_designs', JSON.stringify(myDesigns)); }catch(e){} } };
+  try{
+    let id = docId;
+    try{ await db.doc('pavilions/'+id).set(body); }
+    catch(e){
+      if(!(PER_DESIGN && e && e.notOwner)) throw e;
+      id = st.designId = newDesignId(); save();          // save it as a new design of this visitor instead
+      await db.doc('pavilions/'+id).set(body);
+    }
+    remember(id); justSaved = true; toast('Saved to the gallery'); toGallery();
+  }
+  catch(e){
+    console.warn('Saving failed:', e);
+    const why = e && (e.message || e.code) ? String(e.message || e.code).slice(0, 120) : '';
+    toast('Saving failed, please try again' + (why ? ' (' + why + ')' : ''));
+    $('saveNote').textContent = 'Saving failed' + (why ? ': ' + why : '') + '. Check your connection and try again.';
+  }
   $('bSave').disabled = false;
 };
 function designBody(){ return {titel: st.titel, blokken: st.layout.map(p=>({id:p.id,u:p.u,v:p.v,h:hOf(p),a:aOf(p),c:cOf(p),m:p.m?1:0,s:p.s?1:0})), ts: Date.now(), versie: 4}; }

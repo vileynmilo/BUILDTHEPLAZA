@@ -22,6 +22,21 @@
   })();
   ready.catch(e => console.warn('Gallery not connected:', e && e.message || e));
 
+  // Before writing: check the stored login with the server. On phones a session can be expired or no longer valid
+  // (page left open in the background, cleared data, …); then sign in anonymously again.
+  async function freshLogin(){
+    await sb.auth.signOut({ scope: 'local' }).catch(()=>{});
+    const r = await sb.auth.signInAnonymously();
+    if(r.error) throw r.error;
+    uid = r.data.user.id;
+  }
+  async function ensureAuth(){
+    const { data, error } = await sb.auth.getUser();
+    if(error || !data || !data.user) return freshLogin();
+    uid = data.user.id;
+  }
+  const authProblem = e => e && (e.status === 401 || e.status === 403 || ['42501', '23503', 'PGRST301', 'PGRST303'].includes(e.code) || /jwt|token|row-level security/i.test(e.message || ''));
+
   const toSnap = rows => ({ metadata: { fromCache: false }, docs: rows.map(r => ({ id: r.id, data: () => r.data })) });
   const db = {
     collection: () => ({
@@ -55,14 +70,22 @@
         async get(){ const { data, error } = await sb.from(TABLE).select('data').eq('id', id).maybeSingle(); if(error) throw error; return { exists: !!data, data: () => data && data.data }; },
         async set(d){
           const { likes, liked, ...clean } = d || {};
-          const { error } = await sb.from(TABLE).upsert({ id, user_id: uid, data: clean, updated_at: new Date().toISOString() });
-          if(error) throw error;
+          const write = () => sb.from(TABLE).upsert({ id, user_id: uid, data: clean, updated_at: new Date().toISOString() });
+          await ensureAuth();
+          let { error } = await write();
+          if(error && authProblem(error)){ await freshLogin(); ({ error } = await write()); }   // once more with a new login
+          if(error){
+            // still refused: this design id is owned by someone else (or by an older login of this phone)
+            if(authProblem(error)) error.notOwner = true;
+            throw error;
+          }
           dispatchEvent(new Event('btp-saved'));
         },
         async delete(){ const { error } = await sb.from(TABLE).delete().eq('id', id); if(error) throw error; dispatchEvent(new Event('btp-saved')); }
       };
     },
     async like(id, on){
+      await ensureAuth();
       if(on){
         const { error } = await sb.from(LIKES).insert({ pavilion_id: id });
         if(error && error.code !== '23505') throw error;      // 23505 = already liked
