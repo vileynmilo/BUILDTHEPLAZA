@@ -109,6 +109,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .toast.show{opacity:1}
 .tpop{position:fixed;inset:0;z-index:65;background:color-mix(in srgb,var(--bg) 70%,transparent);display:flex;align-items:center;justify-content:center;padding:12px}
 @media (max-width:759px){.tpop{align-items:flex-end}}
+@media (max-width:759px){.app{overflow-x:clip}}   /* swiped-away cards must not widen the page on phones */
 .tpop-in{width:min(540px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:14px;display:grid;grid-template-columns:84px 1fr;gap:10px 12px;align-items:center;margin-bottom:env(safe-area-inset-bottom,0px)}
 .tpv{grid-column:1/-1;position:relative;width:100%;aspect-ratio:1;max-height:min(62dvh,520px);border-radius:12px;border:1px solid var(--line);background:var(--canvas);overflow:hidden;touch-action:none;cursor:grab}
 .tpv:active{cursor:grabbing}
@@ -170,7 +171,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ghostbtn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:12px 18px;font-weight:600}
 .loadnote{font-family:var(--mono);font-size:12px;color:var(--muted)}
 /* layers */
-.layer{position:fixed;inset:0;z-index:20;background:var(--bg)}
+.layer{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:hidden}   /* cards swiped off-screen must not widen the page on phones */
 .stage{position:absolute;inset:0}
 .stage canvas{width:100%!important;height:100%!important;display:block}
 .sheet{position:absolute;left:max(12px,env(safe-area-inset-left,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));
@@ -239,6 +240,19 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .pad .sl{grid-column:2}
   .pad .row2{grid-column:1/-1}
   #result.hasSel .sheet{display:none}
+  .sheet{left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));bottom:max(8px,env(safe-area-inset-bottom,0px));width:auto;
+    max-height:min(40%,360px);padding:10px 12px;gap:8px;overscroll-behavior:contain;
+    background:color-mix(in srgb,var(--surface) 99%,transparent)}   /* not fully opaque: avoids a Chrome bug that blanks part of the 3D view behind a scrolling panel */
+  .sheet.min{right:auto}
+  .sheet h2{font-size:19px}
+  .shHead{position:sticky;top:-10px;margin:-10px -12px 0;padding:10px 12px 4px;background:var(--surface);z-index:1}
+  #secArr{display:none}
+  .tl{gap:6px}
+  .tl .seg button{padding:6px 9px}
+  .arrtop .atP,.arrtop .atN{padding:4px 8px}
+  .topbar .figbtn span{display:none}
+  .topbar .figbtn{padding:0 10px}
+  .sheet .slab b{display:none}   /* step 1 (Rearrange) sits in the top bar on phones */
 }
 @media (max-width:759px){
   .tray .sl1 .x,.tray .sl1 .st{display:none}
@@ -302,6 +316,12 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .figbtn{height:38px;border-radius:999px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:6px;padding:0 13px 0 10px;font-weight:600;font-size:12.5px;color:var(--ink)}
 .figbtn svg{width:17px;height:17px}
 .figbtn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.arrtop{align-items:center;box-shadow:var(--shadow);height:38px;box-sizing:border-box}
+.arrtop button{color:var(--ink);line-height:1}
+.arrtop .atP,.arrtop .atN{padding:4px 10px;font-size:17px}
+.arrtop .atS{display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:var(--bg);padding:6px 12px 6px 10px}
+.arrtop .atS svg{width:15px;height:15px}
+.arrtop button[disabled]{opacity:.3;cursor:default}
 .figvar{align-items:center;box-shadow:var(--shadow);height:38px;box-sizing:border-box}
 .figvar button{padding:4px 10px;font-size:16px;line-height:1;color:var(--ink)}
 .figvar span{font:600 12px/1 var(--mono);min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
@@ -450,6 +470,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}
       <button id="bUnd" title="Undo (⌘Z / Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
       <button id="bRed" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg></button>
     </div>
+    <div class="seg arrtop" id="arrTop" role="group" aria-label="Arrangement"><button class="atP" id="tArrPrev" aria-label="Previous arrangement" title="Previous arrangement">‹</button><button class="atS" id="tShuffle" title="A new composition of your blocks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 11-2.34-5.66"/><path d="M20 4v5h-5"/></svg><span>Rearrange</span></button><button class="atN" id="tArrNext" aria-label="Next arrangement" title="Next arrangement">›</button></div>
     <button class="figbtn" id="bFig" aria-pressed="false" title="Show a few people in the pavilion, for a sense of scale"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.2" r="2.3"/><path d="M9.2 8h5.6c1 0 1.7.8 1.7 1.7V15h-1.9v7h-2.4v-6h-.4v6H9.4v-7H7.5V9.7C7.5 8.8 8.2 8 9.2 8z"/></svg><span>Scale figures</span></button>
     <div class="seg figvar" id="figVar" hidden role="group" aria-label="Placement of the scale figures"><button class="fvP" aria-label="Previous placement" title="Previous placement">‹</button><span class="fvN">1 / 3</span><button class="fvX" aria-label="Next placement" title="Next placement">›</button></div>
     <button class="helpbtn" id="bHelp" title="How does it work?" aria-label="How does it work?">?</button>
@@ -1485,6 +1506,7 @@ $('camBird').onclick=()=>setCam('bird'); $('camEye').onclick=()=>setCam('eye'); 
 
 function renderSheet(){
   $('combo').hidden = !(mode==='view' && viewing && viewing.combo);
+  $('arrTop').hidden = mode!=='edit';
   if(mode==='view' && viewing && viewing.combo) return renderCombo();
   $('vPrev').hidden = $('vNext').hidden = false;
   const lay = currentLayout(), ns = lay.filter(p=>p.s).length, topM = Math.round(lay.reduce((m,p)=>Math.max(m,hOf(p)+5*cOf(p)),0)*10)/10;
@@ -1499,7 +1521,7 @@ function renderSheet(){
   $('picks').querySelectorAll('[data-rm]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); removeBlock(b.dataset.rm); });
   const add = $('bAdd'); if(add) add.onclick = openDrawer;
   $('editBtns').hidden = mode!=='edit'; $('saveRow').hidden = mode!=='edit'; $('saveNote').hidden = mode!=='edit'; $('viewBtns').hidden = mode==='edit';
-  $('secArr').hidden = mode!=='edit'; $('editFoot').hidden = mode!=='edit'; $('labAdj').hidden = mode!=='edit';
+  $('secArr').hidden = $('arrTop').hidden = mode!=='edit'; $('editFoot').hidden = mode!=='edit'; $('labAdj').hidden = mode!=='edit';
   $('secAdj').style.borderTop = mode==='edit' ? '' : '0';
   if(mode==='edit') arrUpd();
   if(mode==='edit'){
@@ -1812,7 +1834,8 @@ const arrCopy = () => ({seed: st.layoutSeed, layout: JSON.parse(JSON.stringify(s
 function arrReset(){ ARR.list = []; ARR.i = -1; }
 function arrUpd(){
   const n = ARR.list.length;
-  $('bArrPrev').disabled = ARR.i<=0; $('bArrNext').disabled = ARR.i<0 || ARR.i>=n-1;
+  $('bArrPrev').disabled = $('tArrPrev').disabled = ARR.i<=0; $('bArrNext').disabled = $('tArrNext').disabled = ARR.i<0 || ARR.i>=n-1;
+  $('tShuffle').title = n>1 ? `A new composition of your blocks (now option ${ARR.i+1} of ${n})` : 'A new composition of your blocks';
   $('arrN').textContent = n>1 ? `option ${ARR.i+1} of ${n}` : '';
 }
 function arrGo(k){
@@ -1822,9 +1845,9 @@ function arrGo(k){
   st.layoutSeed = o.seed; st.layout = JSON.parse(JSON.stringify(o.layout)); syncLayout();
   sel=-1; selSet.clear(); syncGroup(); rebuild(); setCam(camMode); arrUpd();
 }
-$('bArrPrev').onclick = ()=> arrGo(ARR.i-1);
-$('bArrNext').onclick = ()=> arrGo(ARR.i+1);
-$('bShuffle').onclick=()=>{
+$('bArrPrev').onclick = $('tArrPrev').onclick = ()=> arrGo(ARR.i-1);
+$('bArrNext').onclick = $('tArrNext').onclick = ()=> arrGo(ARR.i+1);
+$('bShuffle').onclick = $('tShuffle').onclick = ()=>{
   if(ARR.i<0){ ARR.list = [arrCopy()]; ARR.i = 0; } else ARR.list[ARR.i] = arrCopy();
   pushUndo(); st.layoutSeed = Math.floor(Math.random()*1e9); st.layout = null; syncLayout();
   ARR.list.push(arrCopy()); while(ARR.list.length>ARR_MAX) ARR.list.shift(); ARR.i = ARR.list.length-1;
