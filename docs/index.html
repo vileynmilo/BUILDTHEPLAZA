@@ -787,17 +787,20 @@ async function load(){
   ready = true; note.textContent = 'Done';
   const go = $('go'); go.disabled = false;
   go.textContent = st.pos>0 || nLikes()>0 ? 'Continue' : 'Start swiping';
-  loadModel('models/le_fresnoy.glb').then(g=>{ ctxScene = g.scene; if(rScene) addContext(); }).catch(()=>{});
-  loadModel('models/surroundings.glb').then(g=>{ osmScene = g.scene; if(rScene) addOsm(); }).catch(()=>{});
+  const envParts = [
+    loadModel('models/le_fresnoy.glb').then(g=>{ ctxScene = g.scene; if(rScene) addContext(); }).catch(()=>{}),
+    loadModel('models/surroundings.glb').then(g=>{ osmScene = g.scene; if(rScene) addOsm(); }).catch(()=>{})];
   loadModel('models/figures.glb').then(g=>{ g.scene.traverse(o=>{ if(o.isMesh){ o.material = FIG_MAT; o.castShadow = true; o.receiveShadow = true; } });
     FIG_LIB = g.scene.children.flatMap(n=> n.isMesh || n.children.length ? [n] : []).filter(n=>/^fig_/.test(n.name));
     FIG_LIB = FIG_LIB.filter(n=> new THREE.Box3().setFromObject(n).getSize(new THREE.Vector3()).y <= 1.851);   // nooit groter dan 1,85 m
     FIG_LIB.forEach(n=>{ let r = 0; n.updateMatrixWorld(true); n.traverse(m=>{ if(!m.isMesh) return; const p = m.geometry.attributes.position, w = new THREE.Vector3();
       for(let i=0;i<p.count;i++){ w.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld); r = Math.max(r, Math.hypot(w.x - n.position.x, w.z - n.position.z)); } }); n.userData.r = r; }); figKey = ''; if(figsOn && view==='result') placeFigures(currentLayout()); }).catch(()=>{});
-  new THREE.TextureLoader().loadAsync('plaza.jpg').then(t=>{ t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+  envParts.push(new THREE.TextureLoader().loadAsync('plaza.jpg').then(t=>{ t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
     /* de grond en de bovenkant van het verhoogde vlak hebben uv = (u, -v) in meter → omrekenen naar de foto */
     const W=TEX.u1-TEX.u0, H=TEX.v1-TEX.v0; t.repeat.set(1/W, 1/H); t.offset.set(-TEX.u0/W, 1+TEX.v0/H);
-    groundTex=t; for(const m of [rGround && rGround.material, platCap]) if(m){ m.map=t; m.needsUpdate=true; } }).catch(()=>{});
+    groundTex=t; for(const m of [rGround && rGround.material, platCap]) if(m){ m.map=t; m.needsUpdate=true; } }).catch(()=>{}));
+  // zodra de hele omgeving er is: galerijvoorbeelden opnieuw tekenen (die van daarvoor missen gebouw, buurt en luchtfoto)
+  Promise.allSettled(envParts).then(()=>{ envReady = true; pavThumbs.clear(); if(view==='gallery') renderGallery(); });
   loadImage('relief.png').then(img=>{ const c=document.createElement('canvas'); c.width=img.width; c.height=img.height; const x=c.getContext('2d'); x.drawImage(img,0,0); relief={w:img.width,h:img.height,d:x.getImageData(0,0,img.width,img.height).data}; if(rGround){ applyRelief(); buildGrid(); } }).catch(()=>{});
   route();
 }
@@ -1929,7 +1932,7 @@ addEventListener('resize', ()=> view==='swipe' ? resizeCard(false) : view==='res
 
 /* ---------------- shared gallery (db) ---------------- */
 let db = null, uid = null, galleryDocs = [];
-const pavThumbs = new Map();
+const pavThumbs = new Map(); let envReady = false;
 (async()=>{
   try{
     for(let i=0;i<20 && !window.claude;i++) await new Promise(r=>setTimeout(r,150));
