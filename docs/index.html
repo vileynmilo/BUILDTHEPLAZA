@@ -1244,8 +1244,9 @@ function relationAt(u,v){
 }
 function heartOf(r){
   let a = r()<.2 ? ALLOWED.centers[Math.floor(r()*ALLOWED.centers.length)] : ANCHORS[Math.floor(r()*ANCHORS.length)];
-  const h = {u:a[0]+(r()-.5)*6, v:a[1]+(r()-.5)*6, mode: r()<.5 ? 'cluster' : (r()<.5 ? 'lineU' : 'lineV')};
-  return h;
+  // altijd een cluster; hoogstens licht uitgerekt in een willekeurige richting (een rij ontstaat enkel toevallig, nooit opgelegd)
+  const t = r()*Math.PI, e = 1 + r()*.35;
+  return {u:a[0]+(r()-.5)*6, v:a[1]+(r()-.5)*6, ca:Math.cos(t), sa:Math.sin(t), e};
 }
 /* hoeveel van het paviljoen staat binnen Le Fresnoy (grondvlak, gewogen per blokgrootte): nooit meer dan de helft */
 const IN_MAX = .5, DEEP_MSG = 'At least half of the pavilion has to stay on the square, outside Le Fresnoy';
@@ -1264,9 +1265,8 @@ let AUTO_W = 0;   // totaal gewicht van het paviljoen dat automatisch geschikt w
 const vOverlap = (a0,a1,b0,b1) => Math.min(a1,b1)-Math.max(a0,b0) > .3;
 function autoPlace(lay, id, isSuper, r, heart){
   let best=null, bs=1e9; const z0 = z0Of(id), z1 = z1Of(id);
-  const dist = (u,v) => heart.mode==='lineU' ? Math.abs(v-heart.v)*1.6 + Math.abs(u-heart.u)*.25
-                     : heart.mode==='lineV' ? Math.abs(u-heart.u)*1.6 + Math.abs(v-heart.v)*.25
-                     : Math.hypot(u-heart.u, v-heart.v);
+  const dist = (u,v) => { const du = u-heart.u, dv = v-heart.v; return Math.hypot((du*heart.ca+dv*heart.sa)/heart.e, (-du*heart.sa+dv*heart.ca)*heart.e); };
+  const cu = lay.length ? lay.reduce((t,q)=>t+q.u,0)/lay.length : 0, cv = lay.length ? lay.reduce((t,q)=>t+q.v,0)/lay.length : 0;
   const inNow = lay.reduce((t,q)=>t+cOf(q)**2*blockInside(q), 0);
   for(const [u,v] of ALLOWED.centers){
     const d = dist(u,v); if(d > 40) continue;
@@ -1279,7 +1279,9 @@ function autoPlace(lay, id, isSuper, r, heart){
       const bot = h+z0, top = h+z1;
       if(lay.some(q=>Math.abs(q.u-u)<4.99 && Math.abs(q.v-v)<4.99 && vOverlap(bot,top,hOf(q)+z0Of(q.id)*cOf(q),hOf(q)+z1Of(q.id)*cOf(q)))) continue;
       const touch = lay.length ? Math.min(...lay.map(q=>Math.max(Math.abs(q.u-u),Math.abs(q.v-v)))) : 5;   // aansluiten bij de rest
-      const sc = d/4 + relationAt(u,v) + (stack ? (isSuper ? .6 : 1.6) : 0) + (touch>7.5 ? 1.5 : 0) + r()*1.3;
+      let sc = d/4 + .6*relationAt(u,v) + (stack ? (isSuper ? .6 : 1.6) : 0) + r()*1.3;
+      if(lay.length) sc += Math.max(0, touch-5)*.5 + (touch>7.6 ? 2 : 0)      // aansluiten: naast of half over een blok dat er al staat
+                         + Math.hypot(u-cu, v-cv)*.04;                          // compact rond het zwaartepunt van wat er al staat
       if(sc<bs){ bs=sc; best={u,v,h:Math.round(h*100)/100}; }
     }
   }
