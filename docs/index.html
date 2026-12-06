@@ -1221,15 +1221,8 @@ function initPlaza(){
     plat.receiveShadow = true; plat.castShadow = true; plat.userData.envOnly = true; rScene.add(plat);
     const edge = new THREE.LineSegments(new THREE.EdgesGeometry(pg, 30), new THREE.LineBasicMaterial({color:0x4f4b45}));
     edge.position.y = .005; edge.userData.envOnly = true; rScene.add(edge); }
-  // trees: transparent crowns, like on a map
-  const crownMat = new THREE.MeshStandardMaterial({color:0x6f9f5e,roughness:1,flatShading:true,transparent:true,opacity:.42,depthWrite:false});
-  const trunkMat = new THREE.MeshStandardMaterial({color:0x6b5a4a,roughness:1});
-  const crownGeo = new THREE.IcosahedronGeometry(1,1), trunkGeo = new THREE.CylinderGeometry(.18,.24,1,7);
-  for(const [u,v,rr] of ENV.trees.concat(TREES0)){
-    const r = Math.min(Math.max(rr,2), 7);
-    const cr = new THREE.Mesh(crownGeo, crownMat); cr.scale.set(r, r*.85, r); cr.position.set(u, 3.2 + r*.85, v); cr.userData.envOnly = true; rScene.add(cr);
-    const tr = new THREE.Mesh(trunkGeo, trunkMat); tr.scale.set(1, 3.4, 1); tr.position.set(u, 1.7, v); tr.castShadow = true; tr.userData.envOnly = true; rScene.add(tr);
-  }
+  // trees as on the A3 drawings: tapered trunk, a few limbs, a crown of lumpy leaf clusters in varied greens (merged into two meshes)
+  { const T = buildTrees(ENV.trees.concat(TREES0)); T.forEach(m=>{ m.userData.envOnly = true; rScene.add(m); }); }
   buildGrid();
   rCam = new THREE.PerspectiveCamera(38, 1, .3, 4000);
   rControls = new OrbitControls(rCam, renderer.domElement);
@@ -1988,6 +1981,40 @@ function resizeResult(){
   const bg = new THREE.Color(css('--bg')||'#eceeec'); rScene.background = bg; rScene.fog = new THREE.Fog(bg, 420, 1100);
 }
 addEventListener('resize', ()=> view==='swipe' ? resizeCard(false) : view==='result' ? resizeResult() : null);
+
+/* ---------- trees (same recipe as the A3 drawings, lighter for phones) ---------- */
+function buildTrees(list){
+  let rs = 1; const rnd = () => (rs = (rs*16807) % 2147483647) / 2147483647;
+  const blob = (()=>{ const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes.position;
+    for(let i=0;i<p.count;i++){ const v = new THREE.Vector3().fromBufferAttribute(p,i); v.multiplyScalar(.8 + .4*Math.abs(Math.sin(v.x*5.1+v.y*3.7)*Math.cos(v.z*4.3-v.y*2.2))); p.setXYZ(i,v.x,v.y,v.z); }
+    g.computeVertexNormals(); return g.index ? g.toNonIndexed() : g; })();
+  const greens = [[.40,.50,.30],[.45,.56,.33],[.36,.46,.28],[.50,.58,.36],[.42,.52,.27]];
+  const LP = [], LN = [], LC = [], BP = [], BN = [];
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), nm = new THREE.Matrix3();
+  const push = (g, mat, P, N) => { const p = g.attributes.position, n = g.attributes.normal; nm.getNormalMatrix(mat); const v = new THREE.Vector3();
+    for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p,i).applyMatrix4(mat); P.push(v.x,v.y,v.z); v.fromBufferAttribute(n,i).applyMatrix3(nm).normalize(); N.push(v.x,v.y,v.z); } };
+  for(const [u,v,rr] of list){
+    rs = Math.floor(Math.abs(u*7919 + v*104729)) % 2147483646 + 1;
+    const r = Math.min(Math.max(rr,2.2),6), H = 6.5 + r*1.25, hb = H*.38, lean = (rnd()-.5)*.12;
+    const tg = new THREE.CylinderGeometry(.13 + r*.018, .2 + r*.03, hb, 7).toNonIndexed(); tg.translate(0, hb/2, 0);
+    push(tg, m4.compose(ps.set(u,0,v), q.setFromEuler(e.set(0,0,lean)), sc.set(1,1,1)), BP, BN);
+    const nl = 4 + Math.floor(rnd()*3);
+    for(let i=0;i<nl;i++){ const a = i/nl*Math.PI*2 + rnd(), L = H*.42*(.7+rnd()*.4), tilt = .45 + rnd()*.35;
+      const lg = new THREE.CylinderGeometry(.05 + r*.008, .11 + r*.014, L, 5).toNonIndexed(); lg.translate(0, L/2, 0);
+      push(lg, m4.compose(ps.set(u, hb*.92, v), q.setFromEuler(e.set(Math.sin(a)*tilt, 0, -Math.cos(a)*tilt)), sc.set(1,1,1)), BP, BN); }
+    const cy = hb + (H-hb)*.5, rx = r*(.9 + rnd()*.2), ry = (H-hb)*.55, n = Math.round(14 + r*4);
+    for(let i=0;i<n;i++){ let x,y,z; do { x=rnd()*2-1; y=rnd()*2-1; z=rnd()*2-1; } while(x*x+y*y+z*z>1);
+      const s = (.6 + rnd()*.55) * (1.05 + r*.14) * (1 - .25*Math.max(0, y));
+      push(blob, m4.compose(ps.set(u + x*rx*.82, cy + y*ry*.8, v + z*rx*.82), q.setFromEuler(e.set(0, rnd()*6.28, 0)), sc.set(s, s*(.8+rnd()*.25), s)), LP, LN);
+      const c = greens[Math.floor(rnd()*greens.length)], sh = .82 + .3*(y*.5+.5) + (rnd()-.5)*.12;
+      for(let k=0;k<blob.attributes.position.count;k++){ const j = 1 + (rnd()-.5)*.16; LC.push(c[0]*sh*j, c[1]*sh*j, c[2]*sh*j); } }
+  }
+  const mk = (P, N, C, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P,3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N,3));
+    if(C) g.setAttribute('color', new THREE.Float32BufferAttribute(C,3)); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m; };
+  const leaf = weather(new THREE.MeshStandardMaterial({vertexColors:true, roughness:1}), {grain:.16, freq:20, stain:.12});
+  const bark = weather(new THREE.MeshStandardMaterial({color:0x5d5246, roughness:1, flatShading:true}), {grain:.25, freq:18, stain:.1});
+  return [mk(LP, LN, LC, leaf), mk(BP, BN, null, bark)];
+}
 
 /* fog starts well beyond what you are looking at: it scales with the zoom distance, so it only appears far behind the plaza */
 function fogFollow(){
