@@ -1092,9 +1092,9 @@ function worldUV(geo){
 function addOsm(){
   if(!osmScene || !rScene || rScene.getObjectByName('osm')) return;
   const g = osmScene.clone(); g.name = 'osm';
-  const wall = fadeMaterial(new THREE.MeshStandardMaterial({color:0xb4b4b4, roughness:.95}));
-  const roof = fadeMaterial(new THREE.MeshStandardMaterial({color:0xa6a6a6, roughness:.95}));
-  const flat = (col, lift, op=1) => new THREE.MeshStandardMaterial({color:col, roughness:1, flatShading:true, transparent:op<1, opacity:op, polygonOffset:true, polygonOffsetFactor:-lift, polygonOffsetUnits:-lift*2});
+  const wall = weather(fadeMaterial(new THREE.MeshStandardMaterial({color:0xb4b4b4, roughness:.95})), {grain:.14, freq:20, stain:.26, streak:.22, grime:.22});
+  const roof = weather(fadeMaterial(new THREE.MeshStandardMaterial({color:0xa6a6a6, roughness:.95})), {grain:.14, freq:20, stain:.3, streak:.2, moss:.6});
+  const flat = (col, lift, op=1) => weather(new THREE.MeshStandardMaterial({color:col, roughness:1, flatShading:true, transparent:op<1, opacity:op, polygonOffset:true, polygonOffsetFactor:-lift, polygonOffsetUnits:-lift*2}), {grain:.16, freq:26, stain:.2, moss:.5});
   const M = {roads_trunk:flat(0x55595e,4), roads_tertiary:flat(0x5c6065,4), roads_residential:flat(0x65696e,4), roads_service:flat(0x73767a,4), roads_pedestrian:flat(0xb8b2a6,3),
     paths_footway:flat(0xc2bcb0,5), paths_cycleway:flat(0xa86b5c,5), paths_steps:flat(0xa9a398,5), areas_pedestrian:flat(0xcfc9bd,2),
     water:flat(0x6f9db5,1), vegetation:flat(0x7ea063,1), forest:flat(0x6a8f55,1)};
@@ -1105,6 +1105,36 @@ function addOsm(){
     else { o.material = M[nm] || flat(0xbdb7ab,2); o.receiveShadow = true; o.position.y += .04; }
   });
   rScene.add(g);
+}
+/* weathering in world space (as on the A3 drawings): fine grain, stains, rain streaks on walls, grime at the foot of walls,
+   moss/dirt on horizontal surfaces, optional paving joints. Chains with an existing onBeforeCompile (e.g. fadeMaterial). */
+function weather(m, o={}){
+  const W = Object.assign({grain:.08, freq:22, stain:.12, streak:0, grime:0, moss:0, tile:0, joint:0}, o);
+  const f = v => (+v).toFixed(4), prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if(prev) prev.call(m, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWP;
+float h3(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p, p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+float vn(vec3 p){ vec3 i=floor(p), q=fract(p); q=q*q*(3.-2.*q);
+  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),q.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),q.x),q.y),
+             mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),q.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),q.x),q.y),q.z); }
+float fbm(vec3 p){ return .5*vn(p) + .3*vn(p*2.03+7.1) + .2*vn(p*4.11+3.7); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec3 P = vWP; vec3 N = normalize(cross(dFdx(vWP), dFdy(vWP))); float up = abs(N.y); float vert = 1. - up;
+        float k = 1. + ${f(W.grain)}*(h3(floor(P*${f(W.freq)})) - .5) + ${f(W.grain*.8)}*(vn(P*${f(W.freq/3)}) - .5)
+                     + ${f(W.stain)}*(fbm(P*.35) - .5) + ${f(W.stain*.6)}*(fbm(P*1.3+11.) - .5);
+        ${W.streak ? `k -= ${f(W.streak)} * vert * smoothstep(.45, .9, vn(vec3((P.x+P.z)*2.6, P.y*.18, (P.x-P.z)*2.6))) * (.6 + .4*vn(P*.5));` : ''}
+        ${W.grime ? `k -= ${f(W.grime)} * vert * (1. - smoothstep(0., 2.2, P.y + .2*vn(P*1.7)));` : ''}
+        diffuseColor.rgb *= k;
+        ${W.moss ? `diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.86,.9,.78), ${f(W.moss)}*smoothstep(.55, .8, fbm(P*.8+3.))*up);` : ''}
+        ${W.tile ? `{ vec2 t = abs(fract(P.xz/${f(W.tile)}) - .5); diffuseColor.rgb *= 1. - ${f(W.joint)}*smoothstep(.47, .495, max(t.x, t.y))*up; }` : ''}
+      }`);
+  };
+  m.customProgramCacheKey = () => 'weather'+JSON.stringify(W)+(prev ? prev.toString().length : 0);
+  return m;
 }
 /* gebouwen in componenten splitsen, zodat het gebouw waar de camera in zit doorzichtig wordt */
 const fadeMeshes = [];
@@ -1176,18 +1206,18 @@ function initPlaza(){
   Object.assign(sun.shadow.camera, {left:-90,right:90,top:90,bottom:-90,near:10,far:280}); sun.shadow.bias=-0.0004;
   rScene.add(sun, sun.target);
   // base ground (pavement) and the plaza with its photos and relief
-  const base = new THREE.Mesh(new THREE.PlaneGeometry(900,900), new THREE.MeshStandardMaterial({map:(()=>{const t=noiseTexture([200,195,186],14); t.repeat.set(300,300); return t;})(), roughness:1}));
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(6000,6000), weather(new THREE.MeshStandardMaterial({map:(()=>{const t=noiseTexture([200,195,186],14); t.repeat.set(2000,2000); return t;})(), roughness:1}), {grain:.15, freq:26, stain:.2, moss:.55, tile:.6, joint:.1}));
   base.rotation.x = -Math.PI/2; base.position.set(26,-0.02,16); base.receiveShadow = true; base.userData.envOnly = true; rScene.add(base);
   // de luchtfoto, enkel op het plein rond Le Fresnoy (vorm = GROUND_POLY)
   const shapeOf = poly => new THREE.Shape(poly.map(([u,v])=>new THREE.Vector2(u,-v)));
   const geo = new THREE.ShapeGeometry(shapeOf(GROUND_POLY)); geo.rotateX(-Math.PI/2);
-  rGround = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:0xffffff, map:groundTex, roughness:1, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4}));
+  rGround = new THREE.Mesh(geo, weather(new THREE.MeshStandardMaterial({color:0xffffff, map:groundTex, roughness:1, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-4}), {grain:.08, freq:26, stain:.08}));
   rGround.position.y = .05; rGround.receiveShadow = true; rGround.userData.relief = true;
   rScene.add(rGround);
   // verhoogd vlak: 90 cm, bovenop dezelfde luchtfoto, donkere opstaande rand
   { const pg = new THREE.ExtrudeGeometry(shapeOf(RAISE), {depth:RAISE_H, bevelEnabled:false}); pg.rotateX(-Math.PI/2);
     platCap = new THREE.MeshStandardMaterial({color:0xffffff, map:groundTex, roughness:1});
-    const plat = new THREE.Mesh(pg, [platCap, new THREE.MeshStandardMaterial({color:0x77716a, roughness:1})]);
+    const plat = new THREE.Mesh(pg, [platCap, weather(new THREE.MeshStandardMaterial({color:0x77716a, roughness:1}), {grain:.12, freq:26, stain:.18, streak:.12, grime:.15})]);
     plat.receiveShadow = true; plat.castShadow = true; plat.userData.envOnly = true; rScene.add(plat);
     const edge = new THREE.LineSegments(new THREE.EdgesGeometry(pg, 30), new THREE.LineBasicMaterial({color:0x4f4b45}));
     edge.position.y = .005; edge.userData.envOnly = true; rScene.add(edge); }
@@ -1201,7 +1231,7 @@ function initPlaza(){
     const tr = new THREE.Mesh(trunkGeo, trunkMat); tr.scale.set(1, 3.4, 1); tr.position.set(u, 1.7, v); tr.castShadow = true; tr.userData.envOnly = true; rScene.add(tr);
   }
   buildGrid();
-  rCam = new THREE.PerspectiveCamera(38, 1, .3, 1500);
+  rCam = new THREE.PerspectiveCamera(38, 1, .3, 4000);
   rControls = new OrbitControls(rCam, renderer.domElement);
   rControls.enableDamping = true; rControls.maxPolarAngle = Math.PI*.495; rControls.minDistance = 4; rControls.maxDistance = 320;
   rControls.addEventListener('start', ()=> rControls.autoRotate = false);
@@ -1955,9 +1985,16 @@ function resizeResult(){
   renderer.setSize(r.width, r.height, false); rCam.aspect = r.width/r.height;
   const sh = $('sheet').getBoundingClientRect().height * (r.width < 700 ? 1 : .45);
   rCam.setViewOffset(r.width, r.height + sh, 0, sh, r.width, r.height); rCam.updateProjectionMatrix();
-  const bg = new THREE.Color(css('--bg')||'#eceeec'); rScene.background = bg; rScene.fog = new THREE.Fog(bg, 150, 340);
+  const bg = new THREE.Color(css('--bg')||'#eceeec'); rScene.background = bg; rScene.fog = new THREE.Fog(bg, 420, 1100);
 }
 addEventListener('resize', ()=> view==='swipe' ? resizeCard(false) : view==='result' ? resizeResult() : null);
+
+/* fog starts well beyond what you are looking at: it scales with the zoom distance, so it only appears far behind the plaza */
+function fogFollow(){
+  if(!rScene || !rScene.fog || !rCam || !rControls) return;
+  const d = rCam.position.distanceTo(rControls.target), k = Math.max(1, 1/Math.max(rCam.aspect, .35));   // portrait screens see less sideways: push further
+  rScene.fog.near = Math.min(1500, Math.max(420, d*1.6*k)); rScene.fog.far = Math.min(2700, rScene.fog.near + Math.max(700, d*2.2*k));   // ground reaches 3000 m: never see its edge
+}
 
 /* ---------------- shared gallery (db) ---------------- */
 let db = null, uid = null, galleryDocs = [];
@@ -2214,7 +2251,7 @@ function loop(){
   else if(view==='swipe' && renderer.domElement.parentElement && $('intro').hidden && st.pos<st.order.length){
     cControls.update(); renderer.setClearColor(0x000000,0); renderer.render(cScene,cCam);
   } else if(view==='result' && rScene){
-    rControls.update(); updateFade(); renderer.render(rScene,rCam);
+    rControls.update(); updateFade(); fogFollow(); renderer.render(rScene,rCam);
   }
   requestAnimationFrame(loop);
 }
